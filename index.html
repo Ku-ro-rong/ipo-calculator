@@ -1,0 +1,405 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공모주 계산기</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: 호가창 같은 2단 — 왼쪽 입력, 오른쪽 결과(가격 사다리). 아래로 근거·사전·실험 기록. 상승=빨강, 하락=파랑(국내 시세 관례). */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #141a24; --muted: #5b6575; --line: #dde2ea; --soft: #eef1f5;
+  --up: #d1243a; --up-soft: #fbe7ea; --down: #1f5fd1; --down-soft: #e6eefc; --accent: #0f3d63; --ok: #1d7a4c; --warn: #a86400;
+  --sans: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1319; --panel: #171c24; --ink: #e8ecf2; --muted: #9aa5b5; --line: #2a313d; --soft: #1f2530;
+  --up: #ff5c6c; --up-soft: #3a1c22; --down: #6ea2ff; --down-soft: #18253d; --accent: #8cc3f2; --ok: #4cc38a; --warn: #e0a43c; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1319; --panel: #171c24; --ink: #e8ecf2; --muted: #9aa5b5; --line: #2a313d; --soft: #1f2530;
+  --up: #ff5c6c; --up-soft: #3a1c22; --down: #6ea2ff; --down-soft: #18253d; --accent: #8cc3f2; --ok: #4cc38a; --warn: #e0a43c; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 56px; }
+.wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 28px; }
+h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.3; }
+h1 { font-size: 1.6rem; font-weight: 700; }
+h2 { font-size: 1.2rem; font-weight: 700; }
+h3 { font-size: 1rem; font-weight: 600; }
+p { margin: 0; }
+.lede { color: var(--muted); max-width: 70ch; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.up { color: var(--up); } .down { color: var(--down); } .muted { color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: grid; gap: 14px; min-width: 0; }
+.tag { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; }
+button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--soft); color: var(--ink); border-radius: 6px; padding: 6px 12px; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button[aria-pressed="true"] { background: var(--accent); color: var(--panel); border-color: var(--accent); }
+.field { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 4px 12px; align-items: center; padding-block: 8px; border-top: 1px solid var(--line); }
+.field:first-of-type { border-top: 0; }
+.field label { font-weight: 600; }
+.field .help { grid-column: 1 / -1; font-size: .82rem; color: var(--muted); }
+.field .inbox { display: flex; align-items: center; gap: 6px; }
+.field input { width: 100%; min-width: 0; font: inherit; font-family: var(--mono); text-align: right; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.field .unit { font-size: .82rem; color: var(--muted); white-space: nowrap; }
+.ladder { display: grid; gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.rung { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 10px 14px; border-top: 1px solid var(--line); }
+.rung:first-child { border-top: 0; }
+.rung .name { font-weight: 600; }
+.rung .price { font-family: var(--mono); font-size: 1.3rem; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.rung .mult { font-family: var(--mono); color: var(--muted); font-size: .85rem; text-align: right; }
+.rung.safe { background: var(--up-soft); }
+.rung.safe .price { color: var(--up); }
+.rung .note { grid-column: 1 / -1; font-size: .8rem; color: var(--muted); margin-top: -4px; }
+.probs { display: grid; gap: 8px; }
+.prob { display: grid; grid-template-columns: 110px minmax(0, 1fr) 52px; gap: 10px; align-items: center; }
+.bar { height: 12px; background: var(--soft); border-radius: 6px; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--up); border-radius: 6px; }
+.prob .pct { font-family: var(--mono); text-align: right; font-weight: 600; }
+.contrib { display: grid; gap: 6px; }
+.crow { display: grid; grid-template-columns: 150px minmax(0, 1fr) 70px; gap: 10px; align-items: center; font-size: .9rem; }
+.ctrack { position: relative; height: 14px; background: var(--soft); border-radius: 4px; }
+.ctrack .mid { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--muted); }
+.ctrack .seg { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.crow .val { font-family: var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+.why { font-size: .86rem; color: var(--muted); }
+.warnbox { border-left: 3px solid var(--warn); padding: 8px 12px; background: var(--soft); border-radius: 0 6px 6px 0; font-size: .88rem; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+th, td { padding: 7px 10px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+thead th { border-top: 0; background: var(--soft); font-weight: 600; white-space: nowrap; }
+td.n { font-family: var(--mono); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; min-width: 0; }
+.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; font-size: .86rem; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.chip { display: inline-block; font-size: .75rem; font-weight: 600; border-radius: 999px; padding: 1px 8px; }
+.chip.up { background: var(--up-soft); } .chip.down { background: var(--down-soft); } .chip.flat { background: var(--soft); color: var(--muted); }
+section { display: grid; gap: 14px; }
+.scale { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 640px) { .scale { grid-template-columns: minmax(0, 1fr); } }
+.side { border-radius: 8px; padding: 12px 14px; display: grid; gap: 6px; }
+.side ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.upside { background: var(--up-soft); } .downside { background: var(--down-soft); }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.fact { display: grid; gap: 4px; border-top: 2px solid var(--line); padding-top: 8px; font-size: .9rem; }
+.fact .big { font-size: 1.35rem; font-weight: 700; font-family: var(--sans); }
+.crow .say { grid-column: 1 / -1; font-size: .84rem; color: var(--muted); margin-top: -2px; }
+.stepcard { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.stepcard:first-child { border-top: 0; padding-top: 0; }
+.process { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
+.process li { padding-left: 4px; }
+.process b { font-weight: 600; }
+details > summary { font-size: 1.05rem; }
+details[open] > summary { margin-bottom: 10px; }
+details { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 10px 14px; }
+summary { cursor: pointer; font-weight: 600; }
+.foot { font-size: .82rem; color: var(--muted); }
+/* grid tracks default to auto and grow to the widest table; keep every one-column grid at the viewport width */
+.wrap, section, .panel, details > div, .stepcard, #calc, #coefcheck, #perf, #combos, #method { grid-template-columns: minmax(0, 1fr); }
+.viz { --s1: #257de0; --s2: #f47230; --grid: #e7e7e7; --axis: #c2c2c2; --h1: #0f4a96; --h2: #2370cd; --h3: #519ced; --h4: #84b9f3; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .viz { --s1: #338ced; --s2: #e76624; --grid: #303030; --axis: #474747; --h1: #9dc8f7; --h2: #519ced; --h3: #2370cd; --h4: #1757ac; } }
+:root[data-theme="dark"] .viz { --s1: #338ced; --s2: #e76624; --grid: #303030; --axis: #474747; --h1: #9dc8f7; --h2: #519ced; --h3: #2370cd; --h4: #1757ac; }
+.viz svg { display: block; width: 100%; height: auto; overflow: visible; }
+.viz text { fill: var(--muted); font-family: var(--mono); font-size: 10px; }
+.multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 14px; }
+.multiples figure { margin: 0; display: grid; gap: 4px; min-width: 0; }
+.multiples figcaption { font-size: .85rem; font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .84rem; color: var(--muted); align-items: center; }
+.legend .key { display: inline-block; width: 16px; height: 2px; border-radius: 1px; vertical-align: middle; margin-right: 6px; }
+.legend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; margin-right: 6px; }
+.seg-ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.seg-ctl select { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); max-width: 100%; }
+.heatwrap { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; align-items: center; max-width: 440px; }
+.heat { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 2px; aspect-ratio: 1; }
+.heat .cell { border-radius: 2px; background: var(--soft); position: relative; }
+.heat .cell:hover, .heat .cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 0; z-index: 1; }
+.heat .cell.reg::after { content: ""; position: absolute; inset: 22%; border: 2px solid var(--panel); border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); }
+.heat .cell.best::before { content: "×"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--panel); font-weight: 700; font-size: .8rem; }
+.ylab { writing-mode: vertical-rl; transform: rotate(180deg); font-size: .8rem; color: var(--muted); text-align: center; }
+.xlab { grid-column: 2; font-size: .8rem; color: var(--muted); text-align: center; }
+.tip { position: fixed; z-index: 10; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font-size: .8rem; box-shadow: 0 4px 14px rgba(0,0,0,.12); max-width: 260px; }
+.tip b { font-family: var(--mono); font-size: .9rem; }
+.rangebox { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; }
+.rangebox input { width: 100%; min-width: 0; font: inherit; font-family: var(--mono); text-align: right; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.rangeout { font-size: .95rem; }
+.rangeout b { font-family: var(--mono); font-size: 1.2rem; color: var(--up); }
+@media (prefers-reduced-motion: no-preference) { .bar > span, .ctrack .seg { transition: width .25s ease, left .25s ease; } }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.tabs button { font-weight: 600; padding: 8px 14px; }
+.tabs button[aria-selected="true"] { background: var(--accent); color: var(--panel); border-color: var(--accent); }
+.pane { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); }
+.pane[hidden] { display: none; }
+[hidden] { display: none !important; }  /* .panel 등의 display:grid가 hidden 속성을 덮지 않게 */
+.verdict { display: grid; gap: 6px; border-radius: 8px; padding: 14px 16px; }
+.verdict.go { background: color-mix(in srgb, var(--ok) 14%, var(--panel)); }
+.verdict.skip { background: var(--soft); }
+.verdict .head { font-size: 1.5rem; font-weight: 700; }
+.verdict.go .head { color: var(--ok); }
+.verdict .big { font-family: var(--mono); font-size: 1.15rem; font-weight: 600; }
+.seg-ctl label { font-size: .88rem; color: var(--muted); }
+tr.on td { background: var(--soft); font-weight: 600; }
+/* 상장 예정 목록: 행 전체가 버튼. 좁은 화면에서는 두 줄로 접힌다 */
+.uplist { display: grid; gap: 8px; }
+.uprow { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(112px, auto); gap: 2px 16px; align-items: center;
+  text-align: left; background: var(--panel); padding: 10px 14px; border-radius: 8px; width: 100%; }
+.uprow[aria-current="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.uprow .nm { font-weight: 700; } .uprow .sm { font-size: .8rem; color: var(--muted); display: block; }
+.uprow .call { text-align: right; font-weight: 600; white-space: nowrap; }
+.call.go { color: var(--ok); } .call.skip, .call.wait { color: var(--muted); }
+.stage { display: inline-block; font-size: .72rem; font-weight: 600; border-radius: 999px; padding: 0 7px; margin-left: 6px; background: var(--soft); color: var(--muted); vertical-align: 1px; }
+.stage.now { background: color-mix(in srgb, var(--ok) 16%, var(--panel)); color: var(--ok); }
+@media (max-width: 700px) { .uprow { grid-template-columns: minmax(0, 1fr) auto; } .uprow .c2, .uprow .c3 { grid-column: 1 / -1; } .uprow .call { grid-row: 1; grid-column: 2; } }
+.srcbox { display: grid; gap: 8px; }
+.srcbox ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: .86rem; }
+.srcbox a { color: var(--accent); }
+.edited input { border-color: var(--warn); }
+</style>
+
+<div class="wrap">
+  <header style="display:grid; gap:10px">
+    <span class="tag">IPO 모델 · 공개된 정보만 사용</span>
+    <h1>공모주 계산기</h1>
+    <p class="lede">공모주는 두 번 결정합니다. <b>① 청약할까?</b>(수요예측 결과가 나온 뒤, 청약 시작 전) <b>② 상장일에 얼마에 팔까?</b>(청약이 끝난 뒤, 상장 전날). 탭 ①에는 청약 마감 전 비례·CMA 비교도 있습니다. 단계에 맞는 탭을 고르세요.</p>
+    <div class="tabs" role="tablist" aria-label="계산 단계">
+      <button type="button" role="tab" id="tab-sub" aria-controls="pane-sub" aria-selected="true">① 청약할까? (청약 전)</button>
+      <button type="button" role="tab" id="tab-sell" aria-controls="pane-sell" aria-selected="false">② 상장일 가격 (상장 전날)</button>
+    </div>
+  </header>
+
+  <section class="panel" id="upPanel" aria-labelledby="upTitle" hidden>
+    <div style="display:grid; gap:6px">
+      <span class="tag">다가오는 공모주 · 공시로 매일 갱신</span>
+      <h2 id="upTitle">종목을 누르면 아래 계산기에 숫자가 들어갑니다</h2>
+      <p class="why" id="upMeta"></p>
+    </div>
+    <div class="uplist" id="upList"></div>
+    <details id="upPastBox"><summary>최근 상장·철회 <span class="muted" id="upPastN"></span></summary><div class="uplist" id="upPast" style="margin-top:10px"></div></details>
+  </section>
+
+  <div class="pane" id="pane-sub" role="tabpanel" aria-labelledby="tab-sub">
+    <section style="display:grid; gap:8px">
+      <span class="tag">청약 전 판단 · 모델 <span id="subVer"></span></span>
+      <h2>이 공모주, 균등 청약할까?</h2>
+      <p class="lede">확정 공모가와 수요예측 결과가 공시된 뒤, 청약 시작 전에 알 수 있는 숫자만 씁니다(청약 경쟁률·확정 유통 물량은 아직 모르므로 쓰지 않음). 상장일 <b>시가에 판다</b>고 보고 계산합니다. 과거 시험에서 가장 나았던 단순한 매도 방법입니다.</p>
+    </section>
+    <div class="panel srcbox" id="subSource" hidden aria-live="polite"></div>
+    <div class="grid2">
+      <form class="panel" id="subForm" autocomplete="off">
+        <div style="display:grid; gap:8px">
+          <span class="tag">입력 (발행조건확정 공시·투자설명서)</span>
+          <div class="presets" role="group" aria-label="청약 예시 불러오기">
+            <button type="button" data-subpreset="mid" aria-pressed="true">중간 종목</button>
+            <button type="button" data-subpreset="strong" aria-pressed="false">수요 강한 예시</button>
+            <button type="button" data-subpreset="weak" aria-pressed="false">수요 약한 예시</button>
+          </div>
+        </div>
+        <div id="subFields"></div>
+      </form>
+      <div style="display:grid; gap:20px; min-width:0">
+        <div class="panel">
+          <span class="tag">판단</span>
+          <div class="verdict" id="subVerdict"></div>
+          <div class="seg-ctl"><label for="subTh">청약 기준: 손실 확률이</label>
+            <select id="subTh"><option value="0.1">10% 이하</option><option value="0.15">15% 이하</option><option value="0.2" selected>20% 이하 (확정 기준)</option><option value="0.25">25% 이하</option><option value="0.3">30% 이하</option><option value="1">상관없이 전부</option></select>
+            <span class="muted" style="font-size:.85rem">이면 청약</span></div>
+          <p class="why" id="subCalib"></p>
+        </div>
+        <div class="panel">
+          <span class="tag">상장일 시가 예상</span>
+          <div class="ladder" id="subLadder"></div>
+        </div>
+        <div class="panel">
+          <span class="tag">균등 배정과 예상 이익 (1계좌)</span>
+          <dl class="kv" id="subShares"></dl>
+          <p class="why">균등 배정 = 일반 배정 물량의 절반을 청약한 계좌 수로 똑같이 나눈 것. 1주보다 적으면 추첨입니다. 계좌 수는 청약 전에는 모르므로 과거 비슷한 공모로 어림했습니다(보통 1.4배 정도 틀림). 비례 배정·수수료는 넣지 않았습니다.</p>
+        </div>
+      </div>
+    </div>
+    <section class="panel" id="cmaPanel" aria-labelledby="cmaTitle">
+      <div style="display:grid; gap:8px">
+        <span class="tag">청약 마감 전 · 자기자금 비례 검토</span>
+        <h2 id="cmaTitle">비례로 더 넣으면, CMA에 둘 때보다 남을까?</h2>
+        <p class="lede">균등 최소 청약에 <b>추가하는 돈</b>을 계산합니다. 사용 중인 CMA의 <b>세후 연 수익률</b>과 증권사별 <b>비례경쟁률</b>을 입력하세요. 금리와 기간은 실제 조건을 확인해서 넣습니다.</p>
+        <div class="presets"><button type="button" id="cmaDemo">가상 예시 입력</button><button type="button" id="cmaClear">입력 비우기</button><span class="muted" id="cmaMode">실제 조건을 직접 입력</span></div>
+      </div>
+      <div class="grid2">
+        <form id="cmaForm" autocomplete="off">
+          <p class="why">공모가 <b class="num" id="cmaOffer">—</b> · 위 청약 입력의 공모가를 함께 사용합니다.</p>
+          <div id="cmaFields"></div>
+        </form>
+        <div style="display:grid; gap:14px; min-width:0">
+          <p class="warnbox" id="cmaStatus" role="status" aria-live="polite">입력값을 확인해 주세요.</p>
+          <dl class="kv" id="cmaSummary"></dl>
+          <div class="field"><label for="cmaSale">직접 정한 매도가</label><span class="inbox"><input id="cmaSale" type="number" min="0" step="1" inputmode="decimal"><span class="unit">원</span></span><span class="help">선택 입력. 이 가격에 팔았을 때 추가 비례의 손익을 확인합니다.</span></div>
+          <p class="why" id="cmaCustom"></p>
+        </div>
+      </div>
+      <div class="tablewrap"><table id="cmaPrices" aria-label="매도가 가정별 추가 비례 손익"></table></div>
+      <p class="why">금리 비용은 실제 지출이 아니라 <b>청약 대신 CMA에 뒀다면 받을 이자</b>입니다. 수수료는 기존 설정대로 제외합니다. 배정은 단수주·청약단위·한도를 반영하지 않은 연속 근사이며, 표의 가격은 확률을 붙이지 않은 가정입니다. 실제 배정·최종 경쟁률이 달라질 수 있으므로 자동 청약 추천이나 추천 금액으로 쓰지 않습니다.</p>
+      <details><summary>계산 방법</summary><div class="why" style="display:grid; gap:6px; margin-top:10px">
+        <p>추가 배정 근사 = 추가 증거금 ÷ (공모가 × 증거금률 × 비례경쟁률)</p>
+        <p>CMA 기회비용 = 세후 연 수익률 ÷ 365 × (추가 증거금 × 환불까지 일수 + 추가 배정대금 × 환불 후 대금 회수까지 일수)</p>
+        <p>손익분기 매도가 = 공모가 + CMA 기회비용 ÷ 추가 배정 근사. 화면은 손실이 나지 않는 방향으로 호가를 올림합니다.</p>
+      </div></details>
+    </section>
+
+    <section class="panel" aria-labelledby="subRulesTitle">
+      <span class="tag">과거에 이 규칙대로 했다면</span>
+      <h2 id="subRulesTitle">손실 확률 기준별 결과 (1계좌, 균등 배정, 시가 매도)</h2>
+      <div class="seg-ctl"><label for="subSeg">시험 구간</label>
+        <select id="subSeg"><option value="dev">2024년 7월~2025년 (120종목)</option><option value="ref">2026년 (48종목, 이 모델을 고를 때 안 씀)</option></select></div>
+      <div class="tablewrap"><table id="subRules"></table></div>
+      <p class="why" id="subRulesSay"></p>
+    </section>
+    <section class="panel" aria-labelledby="subHowTitle">
+      <span class="tag">이 판단을 만든 방법</span>
+      <h2 id="subHowTitle">무엇을 보고 판단하나</h2>
+      <div id="subHow" style="display:grid; gap:10px"></div>
+      <div class="warnbox" id="subWarn"></div>
+    </section>
+  </div>
+
+  <div class="pane" id="pane-sell" role="tabpanel" aria-labelledby="tab-sell" hidden>
+  <header style="display:grid; gap:8px">
+    <span class="tag">상장일 가격 모델 <span id="ver"></span> · 상장 전 정보만 사용</span>
+    <h2>상장일 고가는 얼마까지 갈까</h2>
+    <p class="lede">청약이 끝난 뒤 상장 전날 알 수 있는 숫자 <span id="nfeat"></span>개를 넣으면, 상장일에 주가가 <b>최고 얼마까지 갈지</b>를 알려 줍니다. 처음 화면은 <b>가상의 예시 종목</b>입니다. 청약 열기와 시장 분위기는 좋지만, 첫날 풀리는 주식이 많고 기관 확약은 적은 경우입니다. 실제 종목 숫자로 바꿔 넣어 보세요.</p>
+  </header>
+
+  <section class="panel" aria-labelledby="simple-title">
+    <span class="tag">한눈에 보기</span>
+    <h2 id="simple-title">상장일 고가는 "첫날 사려는 돈"과 "첫날 팔려는 주식"의 싸움입니다</h2>
+    <div class="scale" role="img" aria-label="왼쪽은 주가를 올리는 힘, 오른쪽은 누르는 힘">
+      <div class="side upside">
+        <span class="tag up">⬆ 올리는 힘 (사려는 돈)</span>
+        <ul>
+          <li><b>청약 경쟁률</b>: 개인 돈이 많이 몰릴수록</li>
+          <li><b>확약 신청률</b>: 기관이 "당분간 안 판다"고 약속할수록</li>
+          <li><b>최근 공모주 분위기</b>: 직전 공모주들이 잘 갔을수록</li>
+        </ul>
+      </div>
+      <div class="side downside">
+        <span class="tag down">⬇ 누르는 힘 (팔려는 주식)</span>
+        <ul>
+          <li><b>유통가능 비율</b>: 첫날 팔 수 있는 주식이 많을수록</li>
+          <li><b>공모금액</b>: 공모 규모가 클수록 (올리는 데 돈이 더 필요)</li>
+        </ul>
+      </div>
+    </div>
+    <div class="facts" id="facts"></div>
+    <p class="why">이 결론은 변수 67개를 1~3개씩 묶은 5만여 가지 모델을 전부 시험해서 얻었습니다. 영향이 거의 0이던 기관 경쟁률·공모가 조정률은 뺐고(v1.1.0), "최근 공모주 분위기"는 정의 36가지를 시험해 <b>직전 3개 평균</b>으로 바꿨습니다(v1.2.0, 시험 손실 −8.7%).</p>
+  </section>
+
+  <div class="grid2">
+    <div style="display:grid; gap:20px; min-width:0">
+    <form class="panel" id="form" autocomplete="off">
+      <div style="display:grid; gap:8px">
+        <span class="tag">입력</span>
+        <div class="presets" role="group" aria-label="예시 불러오기">
+          <button type="button" data-preset="example" aria-pressed="true">예시 종목(가상)</button>
+          <button type="button" data-preset="median" aria-pressed="false">중간 종목</button>
+          <button type="button" data-preset="hot" aria-pressed="false">수급 강한 예시</button>
+          <button type="button" data-preset="cold" aria-pressed="false">수급 약한 예시</button>
+        </div>
+      </div>
+      <div id="fields"></div>
+    </form>
+      <div class="panel">
+        <span class="tag">내가 정한 가격 구간의 확률</span>
+        <div class="rangebox"><input id="rLo" type="number" inputmode="decimal" step="50" aria-label="구간 하한(원)"><span class="muted">원 ~</span><input id="rHi" type="number" inputmode="decimal" step="50" aria-label="구간 상한(원)"></div>
+        <p class="rangeout" id="rangeOut"></p>
+        <p class="why">상장일 고가가 이 구간(하한 이상, 상한 미만)에서 끝날 확률입니다. 상한을 비우면 "하한 이상"입니다. 기준점 사이(예: 2.2배)는 앞뒤 기준점 확률을 직선으로 이어 어림합니다.</p>
+      </div>
+    </div>
+
+    <div style="display:grid; gap:20px; min-width:0">
+      <div class="panel">
+        <span class="tag">상장일 고가 목표가</span>
+        <div class="ladder" id="ladder"></div>
+        <p class="why" id="tickNote"></p>
+        <div class="warnbox" id="sellNote"></div>
+      </div>
+      <div class="panel">
+        <span class="tag">상장일 고가 도달 확률</span>
+        <div class="probs" id="probs"></div>
+        <p class="why">각 배수 이상을 상장일 장중에 한 번이라도 찍을 확률입니다. 높은 배수일수록 확률이 낮거나 같게 맞춥니다. 4.0배는 정확히 공모가의 4배(따따블, 가격제한 상단)입니다.</p>
+        <div class="warnbox" id="reachWarn"></div>
+      </div>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div style="display:grid; gap:4px">
+      <span class="tag">계산 과정 · 지금 입력값 그대로</span>
+      <h2>위 목표가는 이렇게 계산됐습니다</h2>
+      <p class="why">공모가에 그냥 정해진 숫자를 곱하는 것이 아닙니다. 먼저 입력한 숫자들로 <b>"이 종목은 공모가의 몇 배까지 갈까"</b>를 계산하고, 그 배수를 공모가에 곱합니다. 입력을 바꾸면 아래 숫자가 모두 다시 계산됩니다.</p>
+    </div>
+    <div id="calc" style="display:grid; gap:16px"></div>
+    <div class="warnbox" id="capWarn" hidden>중앙 목표가가 4배 상한에 가깝습니다. 2026년 검증에서 이런 종목은 실제로 크게 올라도 보수 하단에 못 미친 경우가 있었습니다(7개 중 4개). 지정가는 한 단계 더 낮게 보는 것이 안전합니다.</div>
+  </section>
+
+  <section class="panel" aria-labelledby="how-title">
+    <span class="tag">이 계산기를 만든 과정</span>
+    <h2 id="how-title">무엇을 했고, 영향력 숫자는 어디서 나왔나</h2>
+    <ol class="process">
+      <li><b>과거 공모주를 모았습니다.</b> 2023년 6월~2026년 11월 상장한 일반기업 공모주 <span class="num">246</span>개입니다. 종목마다 상장 전 공시에서 변수 85개(논문 4편에서 쓴 변수 포함)와 상장일 실제 고가를 DB에 쌓았습니다. 2023년 6월부터 상장일 가격제한이 공모가의 60~400%로 바뀌어 그 이후만 씁니다.</li>
+      <li><b>예측 시점을 정했습니다.</b> 청약·확약 결과가 공시된 뒤, 상장 전날 장 마감 후입니다. 246개 모두 이 공시가 상장 2거래일 이상 전에 나왔습니다. 상장일에 알게 되는 정보(시가·종가 등)는 쓰지 않습니다.</li>
+      <li><b>변수를 골랐습니다.</b> 숫자로 된 상장 전 변수 67개를 1개·2개·3개씩 묶어 <span class="num">5만</span>여 가지 모델을 같은 시험으로 비교했습니다. 수급·물량·분위기 변수 7개(v1.0.0)를 남겼고, 그중 영향이 거의 0이던 기관 경쟁률·공모가 조정률을 빼 5개(v1.1.0)로 줄였습니다(성적 같음). 그다음 "최근 공모주 분위기"를 직전 몇 개(1~20)·어떤 가격(시가·고가·종가)·중앙값/평균 조합으로 바꿔 보니, 원래 정의(직전 5개 고가 중앙값)는 36가지 중 28위였고 <b>직전 3개 고가 평균</b>이 6개 분기 모두에서 더 잘 맞아 교체했습니다(v1.2.0). 회사 매출·이익 같은 재무 변수는 오히려 정확도를 떨어뜨려 뺐습니다.</li>
+      <li><b>영향력(계수)을 컴퓨터가 찾았습니다.</b> "출발점 + Σ 영향력 × 단계"로 계산한 배수가 246개 종목의 실제 고가와 가장 잘 맞도록 영향력 숫자를 자동으로 맞췄습니다(분위수 회귀). 하단(Q20)은 "실제 고가의 80%가 이 위에 오도록", 중앙(Q50)은 "반반이 되도록", 상단(Q80)은 "20%만 넘도록" 맞추기 때문에 하단·중앙·상단의 영향력이 서로 조금씩 다릅니다. 사람이 정한 숫자는 하단 안전 여유 0.90 하나뿐입니다. 이 영향력이 정말 최적인지, 얼마나 흔들리는지는 아래 "자세히 ④"에서 세 가지 방법으로 검증했습니다.</li>
+      <li><b>미래를 모르는 상태로 시험했습니다.</b> 2024년 7월~2025년 12월 종목은 매번 그 이전 종목만으로 학습해서 맞혀 봤습니다(120종목). 2026년 48개는 v1.0.0 때 한 번만 시험했고, 이후 버전은 같은 48개를 참고로만 다시 봤습니다(고르는 데는 쓰지 않음). <span id="p5"></span></li>
+      <li><b>최종 모델을 만들었습니다.</b> 시험이 끝난 뒤 246개 전부로 다시 학습한 것이 이 계산기의 모델(<span class="num" id="ver2"></span>)입니다.</li>
+    </ol>
+    <div class="warnbox">한계: 상장 전 숫자로는 시장 급랭을 미리 알 수 없습니다. 2024년 4분기처럼 공모주 시장이 갑자기 식은 시기에는 보수 하단 도달률이 50%대까지 떨어졌습니다.</div>
+  </section>
+
+  <details>
+    <summary>자세히 ① 변수 <span id="nfeat2"></span>개 각각의 뜻과 영향</summary>
+    <div style="display:grid; gap:12px">
+      <p class="lede">다른 숫자는 모두 중간 종목 수준으로 두고 이 숫자 하나만 바꿨을 때의 변화입니다. "하위 25% → 상위 25%"는 하위권 종목 수준에서 상위권 종목 수준으로 바뀌는 경우입니다. "빼면 손실 증가"가 0.01 이상이면 꼭 필요한 변수, 0 이하면 다른 변수와 겹쳐서 빼도 되는 변수입니다.</p>
+      <div class="cards" id="dict"></div>
+    </div>
+  </details>
+
+  <details>
+    <summary>자세히 ② 변수 조합 5만여 가지 실험 결과</summary>
+    <div style="display:grid; gap:12px">
+      <p class="lede" id="comboLede"></p>
+      <div id="combos" style="display:grid; gap:16px"></div>
+    </div>
+  </details>
+
+  <details>
+    <summary>자세히 ③ 이 모델은 실제로 얼마나 맞았나</summary>
+    <div id="perf" style="display:grid; gap:14px"></div>
+  </details>
+
+  <details>
+    <summary>자세히 ④ 영향력 숫자는 왜 이 값인가 — 근거 검증</summary>
+    <div class="viz" id="coefcheck" style="display:grid; gap:18px"></div>
+  </details>
+
+  <section>
+    <details>
+      <summary>자세히 ⑤ 예측 시점과 데이터</summary>
+      <div style="display:grid; gap:8px; margin-top:8px" id="method"></div>
+    </details>
+    <details>
+      <summary>자세히 ⑥ 계산식과 계수</summary>
+      <div style="display:grid; gap:8px; margin-top:8px">
+        <p>① 경쟁률·공모금액은 log(1+값)로 바꿉니다. 큰 값 몇 개가 결과를 좌우하지 않게 하려는 처리입니다. ② 각 변수를 (값 − 학습평균) ÷ 학습표준편차로 표준화합니다. 빈 값은 학습 중앙값으로 채웁니다. ③ 분위수별로 log(고가배수) = 절편 + Σ 계수×표준화값을 계산하고 exp로 되돌립니다. 결과는 0.6~4.0배로 자르고 Q20 ≤ Q50 ≤ Q80 순서로 정렬합니다. ④ 보수 하단 = Q20 × <span class="num" id="safety"></span>입니다. ⑤ 도달 확률은 기준점(배수)마다 따로 만든 로지스틱 회귀이며, 높은 배수의 확률이 낮은 배수보다 크지 않게 맞춥니다. ⑥ "내가 정한 가격 구간의 확률"은 두 가격의 도달 확률 차이이며, 기준점 사이는 직선으로 이어 어림합니다.</p>
+        <div class="tablewrap"><table id="coefTable"></table></div>
+      </div>
+    </details>
+    <p class="foot">투자 판단을 돕는 통계 모델이며 수익을 보장하지 않습니다. 목표가 도달은 체결을 뜻하지 않습니다. 호가 잔량, 주문 순서, 수수료에 따라 지정가가 체결되지 않을 수 있습니다.</p>
+  </section>
+  </div>
+</div>
+
+<script src="calc-data.js"></script>
+<script src="calc.js"></script>
