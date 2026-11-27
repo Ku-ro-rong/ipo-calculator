@@ -713,7 +713,7 @@ function upRow(r) {
   b.innerHTML = `<span><span class="nm">${esc(r['회사명'])}</span><span class="stage ${NOW_STAGES.has(r['단계']) ? 'now' : ''}">${esc(r['단계'])}</span>
       <span class="sm">${r['시장'] === 'KOSPI' ? '유가증권' : r['시장'] === 'KOSDAQ' ? '코스닥' : ''}${r['제외사유'] ? ' · ' + esc(r['제외사유']) : ''}</span></span>
     <span class="c2">청약 <b class="num">${sub[0] ? md(sub[0]) + (sub[1] && sub[1] !== sub[0] ? '~' + md(sub[1]).replace(/^\d+\//, '') : '') : '미정'}</b>
-      <span class="sm">${r['철회일'] ? `철회 <b class="num">${md(r['철회일'])}</b>` : `상장 ${listing ? `<b class="num">${listing}</b>` : month ? esc(month[1] + '월 ' + month[2]) : '미정(청약 뒤 확정)'}`}</span></span>
+      <span class="sm">${r['철회일'] ? `철회 <b class="num">${md(r['철회일'])}</b>` : `상장 ${listing ? `<b class="num">${listing}</b>${(r['상장예정일출처'] || '').startsWith('KIND') ? ' 예정(KIND)' : ''}` : month ? esc(month[1] + '월 ' + month[2]) : '미정'}`}</span></span>
     <span class="c3">${upBrokers(r)}<span class="sm num">${upPrice(r)}</span></span>
     <span class="call ${cls}">${esc(call)}<span class="sm">${esc(why)}</span></span>`;
   b.addEventListener('click', () => upLoad(r));
@@ -775,7 +775,7 @@ function upList() {
   document.getElementById('upPastN').textContent = `${old.length}건`;
   document.getElementById('upPastBox').hidden = !old.length;
   const S = UP['요약'] || {}, krxGap = ((S['원천'] || {})['오류'] || []).some(e => e['원천'] === 'KRX');
-  document.getElementById('upMeta').innerHTML = `자료 기준 <b class="num">${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))}</b> · DART 공시와 KRX 시세(${esc(S['KRX최신거래일'] || '')}까지${krxGap ? ', 그다음 거래일 시세는 아직 제공 전' : ''}) · 청약 판단은 손실 확률 ${pct(UP['청약기준'])} 이하이면 "청약". 상장 예정일은 아직 KIND와 연결하지 않아, 청약 뒤 실적보고서가 나와야 표시됩니다. 개인 연구용 계산 결과이며 투자 권유가 아닙니다.`;
+  document.getElementById('upMeta').innerHTML = `자료 기준 <b class="num">${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))}</b> · DART 공시와 KRX 시세(${esc(S['KRX최신거래일'] || '')}까지${krxGap ? ', 그다음 거래일 시세는 아직 제공 전' : ''}) · 청약 판단은 손실 확률 ${pct(UP['청약기준'])} 이하이면 "청약". 상장 예정일은 KIND 공모기업현황(주관사 제공, 청약일이 최신 공시와 같을 때만)과 청약 뒤 증권발행실적보고서에서 가져옵니다. 개인 연구용 계산 결과이며 투자 권유가 아닙니다.`;
   panel.hidden = false;
   if (loaded) {  // 새 자료가 와도 보던 종목은 유지하고, 직접 고친 값이 없으면 새 값으로 바꾼다
     const again = rows.find(r => r.id === loaded.r.id);
