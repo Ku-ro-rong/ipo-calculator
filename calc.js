@@ -758,7 +758,7 @@ function upSource() {
   box.innerHTML = `<div class="seg-ctl" style="justify-content:space-between"><span><span class="tag">목록에서 불러옴</span> <b>${esc(r['회사명'])}</b> · ${esc(r['단계'])} · 자료 기준 ${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))}</span>
       <span class="presets">${edited ? '<button type="button" id="upRestore">원래 값으로</button>' : ''}<button type="button" id="upClear">목록 값 지우기</button></span></div>
     <ul>${items}</ul>
-    <p class="why">${esc(r['단계설명'] || '')} 값 옆 링크는 그 숫자를 읽은 DART 원문입니다. ${edited ? '직접 고친 값으로 계산 중입니다(공시 기록은 바뀌지 않음).' : ''}</p>`;
+    <p class="why">${esc(r['단계설명'] || '')} 값 옆 링크는 그 숫자를 읽은 DART 원문입니다. ${edited ? '직접 고친 값으로 계산 중입니다(공시 기록은 바뀌지 않음).' : ''}</p>${extraHtml(r)}`;
   const restore = document.getElementById('upRestore'); if (restore) restore.addEventListener('click', () => upLoad(r));
   document.getElementById('upClear').addEventListener('click', () => { upUnload(); subSet(subPreset('mid')); document.querySelector('[data-subpreset="mid"]').setAttribute('aria-pressed', 'true'); subRender(); });
 }
@@ -824,7 +824,7 @@ function sellSource() {
       <span class="presets">${loadedSell.edited.size ? '<button type="button" id="sellRestore">원래 값으로</button>' : ''}<button type="button" id="sellClear">목록 값 지우기</button></span></div>
     <ul>${items}</ul>
     ${res ? `<p><b>실제 결과</b>: 시가 ${fx(res['시가배수'])}배 · 고가 ${fx(res['고가배수'])}배 (공모가 대비)</p>` : ''}
-    <p class="why">일반청약 경쟁률·유통가능 비율은 청약 뒤 증권발행실적보고서가 나와야 채워집니다. 값 옆 링크는 그 숫자를 읽은 DART 원문입니다.</p>`;
+    <p class="why">일반청약 경쟁률·유통가능 비율은 청약 뒤 증권발행실적보고서가 나와야 채워집니다. 값 옆 링크는 그 숫자를 읽은 DART 원문입니다.</p>${extraHtml(r)}`;
   const restore = document.getElementById('sellRestore'); if (restore) restore.addEventListener('click', () => sellLoad(r));
   document.getElementById('sellClear').addEventListener('click', () => { sellUnload(); setRow(presetRow('example'), 20000); document.querySelector('[data-preset="example"]').setAttribute('aria-pressed', 'true'); render(); });
 }
@@ -842,6 +842,8 @@ function upList() {
   const S = UP['요약'] || {}, krxGap = ((S['원천'] || {})['오류'] || []).some(e => e['원천'] === 'KRX');
   document.getElementById('upMeta').innerHTML = `자료 기준 <b class="num">${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))}</b> · DART 공시와 KRX 시세(${esc(S['KRX최신거래일'] || '')}까지${krxGap ? ', 그다음 거래일 시세는 아직 제공 전' : ''}) · 청약 판단은 손실 확률 ${pct(UP['청약기준'])} 이하이면 "청약". 상장 예정일은 KIND 공모기업현황(주관사 제공, 청약일이 최신 공시와 같을 때만)과 청약 뒤 증권발행실적보고서에서 가져옵니다. 개인 연구용 계산 결과이며 투자 권유가 아닙니다.`;
   panel.hidden = false;
+  document.getElementById('tab-card').hidden = !(UP['성적표'] && (UP['성적표']['종목'] || []).length);
+  renderCard();
   if (loaded) {  // 새 자료가 와도 보던 종목은 유지하고, 직접 고친 값이 없으면 새 값으로 바꾼다
     const again = rows.find(r => r.id === loaded.r.id);
     if (again && !loaded.edited.size) upLoad(again, false);
@@ -856,6 +858,68 @@ function upAccept(next) {  // 더 새 자료만 받는다
 upList();
 // 게시본(GitHub Pages)은 목록을 따로 둔 upcoming.json에서 읽는다. 맥미니가 평일 08:30·18:30에 그 파일을 올린다. 저장소판(파일 하나)에는 없어서 조용히 넘어간다.
 if (location.protocol === 'https:') fetch('upcoming.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(upAccept).catch(() => {});
+
+// ---------- 참고 정보(모델 입력 아님) ----------
+function extraHtml(r) {
+  const x = r['참고'] || {}, rows = [];
+  const add = (k, v) => { if (v !== undefined && v !== null && v !== '') rows.push(`<dt>${esc(k)}</dt><dd>${v}</dd>`); };
+  const n0 = v => v === undefined || v === null ? null : Math.round(v).toLocaleString('ko-KR');
+  add('증거금률', x['증거금률'] != null ? `${fx(x['증거금률'], 0)}%` : null);
+  add('납입·환불일', r['납입일'] ? `${md(r['납입일'])} <span class="muted">(보통 환불일과 같음)</span>` : null);
+  add('신주 / 구주매출', x['구주매출비율'] != null ? `구주매출 ${fx(x['구주매출비율'], 1)}%` : null);
+  add('특례상장', x['특례상장여부'] ? esc(x['특례상장여부']) : null);
+  add('벤처캐피털 투자', x['벤처캐피털투자여부'] ? esc(x['벤처캐피털투자여부']) : null);
+  add('최대주주 지분율(공모 후)', x['최대주주지분율'] != null ? `${fx(x['최대주주지분율'], 1)}%` : null);
+  add('공모가 산정 PER', x['평가주가수익비율'] != null ? `${fx(x['평가주가수익비율'], 1)}배` : null);
+  add('수요예측 참여 기관', x['수요예측참여기관수'] != null ? `${n0(x['수요예측참여기관수'])}곳` : null);
+  add('가격 미제시 신청', x['가격미제시신청비율'] != null ? `${fx(x['가격미제시신청비율'], 1)}%` : null);
+  add('청약 계좌 수', x['청약계좌수'] != null ? `${n0(x['청약계좌수'])}건` : null);
+  add('실제 균등 배정(1계좌 근사)', x['실제균등배정근사'] != null ? `${fx(x['실제균등배정근사'], 2)}주` : null);
+  add('기관 배정 중 확약 물량', x['최종배정확약률'] != null ? `${fx(x['최종배정확약률'], 1)}%` : null);
+  if (x['예정우리사주배정'] != null || x['실제우리사주배정'])
+    add('우리사주 배정', `${x['예정우리사주배정'] != null ? `예정 ${n0(x['예정우리사주배정'])}주 · ` : ''}실제 ${n0(x['실제우리사주배정'] || 0)}주${x['우리사주실권'] ? ` <span class="down">(실권 ${n0(x['우리사주실권'])}주)</span>` : ''}`);
+  const locks = (x['확약해제'] || []).map(l => `<li>${md(l['해제일'])} · ${esc(l['기간'])} 확약 해제 <b class="num">${n0(l['주식수'])}주</b>${l['상장주식대비'] != null ? ` <span class="muted">(상장 주식의 ${l['상장주식대비'] < 0.01 ? '0.01% 미만' : fx(l['상장주식대비'], 2) + '%'})</span>` : ''}</li>`).join('');
+  const src = Object.entries(x['출처'] || {}).map(([k, no]) => dartLink(no, k)).join(' · ');
+  if (!rows.length && !locks) return '';
+  return `<details><summary>참고 정보 (모델 입력 아님)</summary><div style="display:grid; gap:8px; margin-top:8px">
+    <dl class="kv">${rows.join('')}</dl>
+    ${locks ? `<div><b>기관 확약 해제 일정</b> <span class="muted">(상장일 기준, 최대주주 등 보호예수 제외)</span><ul>${locks}</ul></div>` : ''}
+    ${src ? `<p class="why">원문: ${src}</p>` : ''}</div></details>`;
+}
+
+// ---------- ③ 성적표 ----------
+function renderCard() {
+  const C = UP && UP['성적표'];
+  const facts = document.getElementById('cardFacts'), note = document.getElementById('cardNote'), table = document.getElementById('cardTable');
+  if (!C || !C['종목'] || !C['종목'].length) { facts.innerHTML = ''; note.textContent = '아직 상장한 종목 기록이 없습니다.'; table.innerHTML = ''; return; }
+  const S = C['요약'], j = S['청약판단'], h = S['상장일고가'];
+  const rate = (a, b) => b ? `${Math.round(a / b * 100)}%` : '—';
+  facts.innerHTML = [
+    `<div class="fact"><span class="big">${j['청약']}번 청약 · 손실 ${j['청약중손실']}</span><span>"청약" 판단 ${j['청약']}개 중 시가가 공모가 아래였던 종목 ${j['청약중손실']}개.</span></div>`,
+    `<div class="fact"><span class="big">${j['건너뜀']}번 건너뜀</span><span>그중 실제 손실 ${j['건너뛴손실']}개를 피했고, 이익 ${j['건너뛴이익']}개를 놓쳤습니다.</span></div>`,
+    `<div class="fact"><span class="big">${pct(j['평균손실확률'] || 0)} vs ${pct(j['실제손실비율'] || 0)}</span><span>예측한 손실 확률 평균 vs 실제 손실 비율(${j['종목수']}종목). ${j['실제손실비율'] > j['평균손실확률'] ? '실제 손실이 더 잦았습니다 — 경계선 근처면 보수적으로.' : ''}</span></div>`,
+    `<div class="fact"><span class="big">${rate(h['보수하단도달'], h['종목수'])}</span><span>상장일 고가가 보수 하단 목표가에 닿은 비율(${h['보수하단도달']}/${h['종목수']}). 예측 범위(하단~상단) 안: ${rate(h['Q20_Q80안'], h['종목수'])}, 중앙 예측 오차 중앙값 ${pct(h['중앙오차중앙값'] || 0)}.</span></div>`,
+  ].join('');
+  note.innerHTML = `<b>기록 방식</b> · "실시간"은 청약 시작(10시)·상장(9시) 전에 실제로 저장해 둔 예측입니다. "사후 재계산"은 맥미니가 기록을 시작하기 전(2026-11-28) 종목을 <b>그 시점까지 나온 공시만</b> 써서 다시 계산한 값입니다. 지금 실시간 기록: 청약 판단 ${j['실시간']}개, 목표가 ${h['실시간']}개.`;
+  const verdict = x => {
+    const jj = x['청약판단']; if (!jj) return ['muted', '—'];
+    const loss = x['시가배수'] < 1, go = jj['판단'] === '청약';
+    return go ? (loss ? ['badc', '틀림 · 손실'] : ['okc', '맞음 · 이익']) : (loss ? ['okc', '맞음 · 손실 피함'] : ['badc', '틀림 · 이익 놓침']);
+  };
+  // 좁은 화면에서도 판단 결과·실제 시가가 먼저 보이게 종목 바로 다음에 둔다
+  table.innerHTML = `<thead><tr><th>종목 · 상장일</th><th>판단 결과</th><th>실제 시가</th><th>사전 판단</th><th>고가 예측(중앙·하단)</th><th>실제 고가</th><th>균등 예상→실제</th><th>기록</th></tr></thead><tbody>${C['종목'].map(x => {
+    const jj = x['청약판단'], t = x['상장예측'], [cls, word] = verdict(x);
+    const reach = t ? (x['고가배수'] >= t['보수하단'] ? ' ✓' : ' ✗') : '';
+    return `<tr><td style="white-space:nowrap">${esc(x['회사명'])}<span class="muted num" style="display:block; font-size:.78rem">${md(x['상장일'])}</span></td>
+      <td class="${cls}" style="white-space:nowrap">${word}</td>
+      <td class="n ${x['시가배수'] < 1 ? 'down' : 'up'}">${fx(x['시가배수'])}배</td>
+      <td style="white-space:nowrap">${jj ? `${jj['판단'] === '청약' ? '청약' : '건너뛰기'} <span class="muted">${pct(jj['손실확률'])}</span>` : '—'}</td>
+      <td class="n">${t ? `${fx(t['Q50'])} · ${fx(t['보수하단'])}배` : '—'}</td>
+      <td class="n">${fx(x['고가배수'])}배<span class="muted">${reach}</span></td>
+      <td class="n">${jj && jj['예상균등주'] != null ? fx(jj['예상균등주'], 1) : '—'} → ${x['실제균등배정근사'] != null ? fx(x['실제균등배정근사'], 1) : '—'}주</td>
+      <td class="muted" style="white-space:nowrap">${jj ? esc(jj['기록']) : t ? esc(t['기록']) : ''}</td></tr>`;
+  }).join('')}</tbody>`;
+}
 
 // ---------- 탭 ----------
 (function tabs() {

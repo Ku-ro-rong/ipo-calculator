@@ -159,6 +159,7 @@ tr.on td { background: var(--soft); font-weight: 600; }
 .srcbox ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: .86rem; }
 .srcbox a { color: var(--accent); }
 .edited input { border-color: var(--warn); }
+.okc { color: var(--ok); } .badc { color: var(--warn); }
 </style>
 
 <div class="wrap">
@@ -169,6 +170,7 @@ tr.on td { background: var(--soft); font-weight: 600; }
     <div class="tabs" role="tablist" aria-label="계산 단계">
       <button type="button" role="tab" id="tab-sub" aria-controls="pane-sub" aria-selected="true">① 청약할까? (청약 전)</button>
       <button type="button" role="tab" id="tab-sell" aria-controls="pane-sell" aria-selected="false">② 상장일 가격 (상장 전날)</button>
+      <button type="button" role="tab" id="tab-card" aria-controls="pane-card" aria-selected="false" hidden>③ 성적표</button>
     </div>
   </header>
 
@@ -400,8 +402,22 @@ tr.on td { background: var(--soft); font-weight: 600; }
     <p class="foot">투자 판단을 돕는 통계 모델이며 수익을 보장하지 않습니다. 목표가 도달은 체결을 뜻하지 않습니다. 호가 잔량, 주문 순서, 수수료에 따라 지정가가 체결되지 않을 수 있습니다.</p>
   </section>
   </div>
+  <div class="pane" id="pane-card" role="tabpanel" aria-labelledby="tab-card" hidden>
+    <section style="display:grid; gap:8px">
+      <span class="tag">모델 성적표 · 상장한 공모주</span>
+      <h2>사전 판단과 목표가, 실제로는 어땠나</h2>
+      <p class="lede">상장한 공모주마다 <b>청약 전 판단</b>(손실 확률 20% 기준, 시가에 판다고 가정)과 <b>상장 전 목표가</b>를 실제 상장일 시가·고가와 비교합니다. 맥미니가 매일 기록을 쌓습니다.</p>
+    </section>
+    <div class="facts" id="cardFacts"></div>
+    <p class="why" id="cardNote"></p>
+    <section class="panel">
+      <span class="tag">종목별</span>
+      <div class="tablewrap"><table id="cardTable"></table></div>
+      <p class="why">사전 판단이 "청약"인데 시가가 공모가 아래면 틀림(손실), "건너뛰기"인데 시가가 공모가 이상이면 틀림(이익 놓침). 균등 배정은 0.5 × 일반 배정 수량 ÷ 청약 계좌 수로 어림한 1계좌 평균입니다.</p>
+    </section>
+  </div>
   <footer class="foot" style="border-top:1px solid var(--line); padding-top:12px">만든 사람 <b>Kuro</b> · 개인 연구용 공모주 계산기입니다. 공시(DART)·시세(KRX)로 평일 08:30·18:30에 자동 갱신되며, 투자 권유가 아닙니다.</footer>
 </div>
 
 <script src="calc-data.js?v=254145e439"></script>
-<script src="calc.js?v=b7276ef87e"></script>
+<script src="calc.js?v=d018fb270d"></script>
