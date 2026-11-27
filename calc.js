@@ -96,9 +96,13 @@ function setRow(row, price) {
   for (const f of FIELDS) { const v = row[f.key] / (f.scale || 1); inputs[f.key].value = f.step >= 1 ? Math.round(v) : (+v.toFixed(2)); }
   inputs['공모가'].value = price;
 }
+let loadedSell = null;  // 목록에서 불러온 종목(탭 ②) { r, edited: Set }
 function readRow() {
   const row = {};
-  for (const f of FIELDS) { const s = inputs[f.key].value.trim(); row[f.key] = s === '' ? null : parseFloat(s) * (f.scale || 1); }
+  for (const f of FIELDS) {
+    const s = inputs[f.key].value.trim(), raw = loadedSell && !loadedSell.edited.has(f.key) ? (loadedSell.r['상장입력'] || {})[f.key] : undefined;
+    row[f.key] = s === '' ? null : (raw !== undefined && raw !== null ? raw : parseFloat(s) * (f.scale || 1));
+  }
   return row;
 }
 
@@ -172,7 +176,18 @@ document.getElementById('ver2').textContent = A.model_version;
 document.getElementById('safety').textContent = '×' + A.lower_safety.toFixed(2);
 
 function render() {
-  const row = readRow(), out = predict(row), price = parseFloat(inputs['공모가'].value) || 0;
+  const row0 = readRow(), price0 = parseFloat(inputs['공모가'].value) || 0;
+  const blank = loadedSell ? [PRICE, ...FIELDS].filter(f => f.key === '공모가' ? !price0 : row0[f.key] === null) : [];
+  if (blank.length) {  // 실제 종목: 빈 값을 학습 중앙값으로 채워 계산하지 않는다
+    document.getElementById('ladder').innerHTML = `<div class="rung"><span class="name">판단 보류</span><span class="price">—</span><span class="mult"></span><span class="note">아직 공개되지 않은 값: ${blank.map(f => esc(f.label)).join(', ')}</span></div>`;
+    document.getElementById('tickNote').textContent = '';
+    document.getElementById('probs').innerHTML = '';
+    document.getElementById('rangeOut').textContent = '';
+    document.getElementById('calc').innerHTML = '<p class="muted">입력이 모두 공개되면 계산 과정을 보여 줍니다.</p>';
+    document.getElementById('capWarn').hidden = true;
+    return;
+  }
+  const row = row0, out = predict(row), price = price0;
   const b = out.band;
   const rungs = [
     ['상단 Q80', b.Q80, 'up', '잘 되면 여기까지. 넘을 확률 약 20%.', ''],
@@ -190,10 +205,14 @@ function render() {
   renderCalc(row, out, price);
   document.getElementById('capWarn').hidden = !(b.Q50 >= 3.6);
 }
-for (const el of Object.values(inputs)) el.addEventListener('input', () => { for (const btn of document.querySelectorAll('[data-preset]')) btn.setAttribute('aria-pressed', 'false'); render(); });
+for (const [key, el] of Object.entries(inputs)) el.addEventListener('input', () => {
+  for (const btn of document.querySelectorAll('[data-preset]')) btn.setAttribute('aria-pressed', 'false');
+  if (loadedSell) { loadedSell.edited.add(key); el.closest('.field').classList.add('edited'); sellSource(); }
+  render();
+});
 for (const btn of document.querySelectorAll('[data-preset]')) btn.addEventListener('click', () => {
   for (const b2 of document.querySelectorAll('[data-preset]')) b2.setAttribute('aria-pressed', String(b2 === btn));
-  setRow(presetRow(btn.dataset.preset), parseFloat(inputs['공모가'].value) || 20000); render();
+  sellUnload(); setRow(presetRow(btn.dataset.preset), parseFloat(inputs['공모가'].value) || 20000); render();
 });
 for (const id of ['rLo', 'rHi']) document.getElementById(id).addEventListener('input', () => render());
 setRow(presetRow('example'), 20000);
@@ -702,6 +721,8 @@ function upCall(r) {
   if (r['단계'] === '철회') return ['skip', '철회', ''];
   if (res) return ['skip', `시가 ${fx(res['시가배수'])}배`, j ? `사전 판단: ${j['판단'] === '청약' ? '청약' : '건너뛰기'}` : ''];
   if (r['제외사유']) return ['skip', '모델 대상 아님', r['제외사유']];
+  const t = r['상장예측'], price = (r['상장입력'] || {})['공모가'];
+  if (t && price) return ['wait', `고가 중앙 ${won(roundTick(price * t['배수']['Q50'], 'near'))}`, `보수 하단 ${won(roundTick(price * t['배수']['보수하단'], 'down'))}`];
   if (j) return [j['판단'] === '청약' ? 'go' : 'skip', j['판단'] === '청약' ? '청약' : '건너뛰기', `손실 확률 ${pct(j['손실확률'])}`];
   return ['wait', '판단 대기', r['단계'] === '결과 대기' ? '결과 공시 대기' : '수요예측 결과 전'];
 }
@@ -757,11 +778,55 @@ function upLoad(r, scroll = true) {
   }
   for (const b of document.querySelectorAll('[data-subpreset]')) b.setAttribute('aria-pressed', 'false');
   for (const b of document.querySelectorAll('.uprow')) { if (b.dataset.id === r.id) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
-  document.getElementById('tab-sub').click();
-  upSource(); subRender();
+  upSource(); subRender(); sellLoad(r);
+  const after = ['상장 대기', '상장'].includes(r['단계']);  // 청약이 끝났으면 상장일 가격 탭을 연다
   if (!scroll) return;
+  document.getElementById(after ? 'tab-sell' : 'tab-sub').click();
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  document.getElementById('subSource').scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+  document.getElementById(after ? 'sellSource' : 'subSource').scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+}
+function sellLoad(r) {
+  loadedSell = { r, edited: new Set() };
+  const v = r['상장입력'] || {};
+  for (const f of FIELDS) {
+    const x = v[f.key], el = inputs[f.key];
+    el.value = x === undefined || x === null ? '' : f.step >= 1 ? String(Math.round(x / (f.scale || 1))) : (+(x / (f.scale || 1))).toFixed(2);
+    el.closest('.field').classList.remove('edited');
+  }
+  inputs['공모가'].value = v['공모가'] ? String(Math.round(v['공모가'])) : '';
+  inputs['공모가'].closest('.field').classList.remove('edited');
+  if (v['공모가']) { document.getElementById('rLo').value = Math.round(v['공모가']); document.getElementById('rHi').value = ''; }  // 공모가 이상일 확률
+  for (const b of document.querySelectorAll('[data-preset]')) b.setAttribute('aria-pressed', 'false');
+  sellSource(); render();
+}
+function sellUnload() {
+  loadedSell = null;
+  for (const el of Object.values(inputs)) el.closest('.field').classList.remove('edited');
+  sellSource();
+}
+function sellSource() {
+  const box = document.getElementById('sellSource');
+  if (!loadedSell) { box.hidden = true; return; }
+  const r = loadedSell.r, v = r['상장입력'] || {}, ev = { ...(r['청약근거'] || {}), ...(r['상장근거'] || {}) }, miss = r['상장미공개'] || {}, mood = r['상장분위기'], res = r['상장결과'];
+  const items = [PRICE, ...FIELDS].map(f => {
+    const x = v[f.key], e = ev[f.key], mark = loadedSell.edited.has(f.key) ? ' <b style="color:var(--warn)">직접 고침</b>' : '';
+    if (x === undefined || x === null) return `<li><b>${esc(f.label)}</b>: <span class="muted">${esc(miss[f.key] || '아직 공개 전')}</span>${mark}</li>`;
+    let src = '';
+    if (f.key === MOOD && mood && mood['종목']) src = `직전 3개 ${mood['종목'].map(m => `${esc(m['회사명'] || m['종목'])} ${fx(m['고가배수'])}배`).join(' · ')}${mood['상태'] === '잠정' ? ` <b style="color:var(--warn)">잠정</b> (${esc(mood['사유'] || '')})` : ''}`;
+    else if (e && e['접수번호']) src = dartLink(e['접수번호'], `공시 ${e['공개일'] || ''}`);
+    else if (f.key === '공모금액') src = '확정 공모가 × 공모 주식 수';
+    const shown = f.key === '공모가' ? won(x) : f.key === '공모금액' ? `${Math.round(x / 1e8).toLocaleString('ko-KR')}억 원` : `${fx(x)} ${f.unit}`;
+    return `<li><b>${esc(f.label)}</b> ${shown} <span class="muted">· ${src}</span>${mark}</li>`;
+  }).join('');
+  const day = md((res || {})['상장일'] || r['상장예정일']);
+  box.hidden = false;
+  box.innerHTML = `<div class="seg-ctl" style="justify-content:space-between"><span><span class="tag">목록에서 불러옴</span> <b>${esc(r['회사명'])}</b> · ${esc(r['단계'])}${day ? ` · 상장 ${day}` : ''} · 자료 기준 ${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))}</span>
+      <span class="presets">${loadedSell.edited.size ? '<button type="button" id="sellRestore">원래 값으로</button>' : ''}<button type="button" id="sellClear">목록 값 지우기</button></span></div>
+    <ul>${items}</ul>
+    ${res ? `<p><b>실제 결과</b>: 시가 ${fx(res['시가배수'])}배 · 고가 ${fx(res['고가배수'])}배 (공모가 대비)</p>` : ''}
+    <p class="why">일반청약 경쟁률·유통가능 비율은 청약 뒤 증권발행실적보고서가 나와야 채워집니다. 값 옆 링크는 그 숫자를 읽은 DART 원문입니다.</p>`;
+  const restore = document.getElementById('sellRestore'); if (restore) restore.addEventListener('click', () => sellLoad(r));
+  document.getElementById('sellClear').addEventListener('click', () => { sellUnload(); setRow(presetRow('example'), 20000); document.querySelector('[data-preset="example"]').setAttribute('aria-pressed', 'true'); render(); });
 }
 function upList() {
   if (!UP || !Array.isArray(UP['종목'])) return;
