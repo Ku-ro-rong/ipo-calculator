@@ -84,26 +84,61 @@ const pct = v => Math.round(v * 100) + '%';
 const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v * 100).toFixed(1) + '%';
 const fmt = (c, v) => { const f = FIELDS.find(f2 => f2.key === c); const s = v / (f.scale || 1); return (Math.abs(s) >= 100 ? Math.round(s).toLocaleString('ko-KR') : (+s).toFixed(2)) + ' ' + f.unit; };
 
-const fieldsEl = document.getElementById('fields');
-for (const f of [PRICE, ...FIELDS]) {
-  const id = 'in-' + f.key;
-  const div = document.createElement('div'); div.className = 'field';
-  div.innerHTML = `<label for="${id}">${f.label}</label><span class="inbox"><input id="${id}" type="number" inputmode="decimal" step="${f.step}"><span class="unit">${f.unit}</span></span><span class="help">${f.help}</span>`;
-  fieldsEl.appendChild(div);
+// ---------- 입력(한 벌): 청약 판단과 상장일 목표가가 같은 칸을 쓴다 ----------
+const GROUPS = [
+  ['공모 조건', [
+    { key: '공모가', label: '확정 공모가', unit: '원', step: 100, help: '발행조건확정 공시(수요예측 뒤)의 확정 공모가.' },
+    { key: '공모주식수', label: '공모 주식 수', unit: '주', step: 1000, help: '신주 + 구주매출. 공모금액 = 공모가 × 주식 수(자동 계산).' }]],
+  ['수요예측 결과 · 청약 전에 공시', [
+    { key: '확약신청률', label: '의무보유 확약 신청률', unit: '%', step: 0.1, help: '수요예측 결과 "확약기간별 참여내역": 확약한 신청 수량 ÷ 전체 신청 수량.' },
+    { key: '밴드상단초과신청비율', label: '밴드 상단 초과 신청 비율', unit: '%', step: 0.1, help: '수요예측 "신청가격 분포"에서 희망밴드 상단보다 높은 가격을 쓴 수량 ÷ 전체(상단과 같은 가격은 빼고).' },
+    { key: '기관수요예측경쟁률', label: '기관 수요예측 경쟁률', unit: '대 1', step: 1, help: '균등 배정 주식 수를 어림할 때만 씁니다.' }]],
+  ['청약 결과 · 상장 전에 공시', [
+    { key: '일반청약경쟁률', ...META['일반청약경쟁률'] },
+    { key: '확정유통가능비율', ...META['확정유통가능비율'] }]],
+  ['최근 공모주 분위기 · 직전 3개의 상장일 고가÷공모가 평균', [
+    { key: '청약일분위기', label: '청약일 기준', unit: '배', step: 0.01, help: '청약 시작일 전에 상장한 직전 3개. 청약 판단에 씁니다.' },
+    { key: MOOD, label: '상장일 기준', unit: '배', step: 0.01, help: '상장일 전에 상장한 직전 3개(같은 날 상장 제외). 상장일 목표가에 씁니다.' }]],
+];
+const ALL = GROUPS.flatMap(g => g[1]);
+const el = {};
+(function buildFields() {
+  const box = document.getElementById('fields');
+  for (const [title, fields] of GROUPS) {
+    const h = document.createElement('div'); h.className = 'fgroup'; h.textContent = title; box.appendChild(h);
+    for (const f of fields) {
+      const id = 'in-' + f.key, div = document.createElement('div'); div.className = 'field';
+      div.innerHTML = `<label for="${id}">${f.label}</label><span class="inbox"><input id="${id}" type="number" inputmode="decimal" step="${f.step}"><span class="unit">${f.unit}</span></span><span class="help">${f.help}</span>`;
+      box.appendChild(div); el[f.key] = div.querySelector('input');
+    }
+  }
+})();
+// 상장일 모델 코드가 쓰는 이름. 공모금액은 칸이 없고 공모가 × 공모 주식 수로 계산한다
+const inputs = Object.fromEntries([PRICE, ...FIELDS].filter(f => el[f.key]).map(f => [f.key, el[f.key]]));
+let loaded = null;  // 목록에서 불러온 종목 { r, edited: Set }
+function rawOf(key) {  // 불러온 값은 화면 반올림 전 원자료 정밀도로 계산한다
+  if (!loaded || loaded.edited.has(key)) return undefined;
+  const a = loaded.r['청약입력'] || {}, b = loaded.r['상장입력'] || {};
+  return a[key] !== undefined && a[key] !== null ? a[key] : b[key];
 }
-const inputs = Object.fromEntries([PRICE, ...FIELDS].map(f => [f.key, document.getElementById('in-' + f.key)]));
-function setRow(row, price) {
-  for (const f of FIELDS) { const v = row[f.key] / (f.scale || 1); inputs[f.key].value = f.step >= 1 ? Math.round(v) : (+v.toFixed(2)); }
-  inputs['공모가'].value = price;
+function val(key) {
+  const s = el[key] ? el[key].value.trim() : '';
+  if (s === '') return null;
+  const raw = rawOf(key);
+  return raw !== undefined && raw !== null ? raw : parseFloat(s);
 }
-let loadedSell = null;  // 목록에서 불러온 종목(탭 ②) { r, edited: Set }
 function readRow() {
   const row = {};
   for (const f of FIELDS) {
-    const s = inputs[f.key].value.trim(), raw = loadedSell && !loadedSell.edited.has(f.key) ? (loadedSell.r['상장입력'] || {})[f.key] : undefined;
-    row[f.key] = s === '' ? null : (raw !== undefined && raw !== null ? raw : parseFloat(s) * (f.scale || 1));
+    if (f.key === '공모금액') { const p = val('공모가'), n = val('공모주식수'); row[f.key] = p && n ? p * n : (rawOf('공모금액') ?? null); }
+    else row[f.key] = val(f.key);
   }
   return row;
+}
+function putValue(key, v) {
+  const f = ALL.find(x => x.key === key);
+  if (!f) return;
+  el[key].value = v === undefined || v === null ? '' : f.step >= 1 ? String(Math.round(v)) : (+v).toFixed(2);
 }
 
 const baseRow = presetRow('median'), base = predict(baseRow);
@@ -176,10 +211,12 @@ document.getElementById('ver2').textContent = A.model_version;
 document.getElementById('safety').textContent = '×' + A.lower_safety.toFixed(2);
 
 function render() {
-  const row0 = readRow(), price0 = parseFloat(inputs['공모가'].value) || 0;
-  const blank = loadedSell ? [PRICE, ...FIELDS].filter(f => f.key === '공모가' ? !price0 : row0[f.key] === null) : [];
-  if (blank.length) {  // 실제 종목: 빈 값을 학습 중앙값으로 채워 계산하지 않는다
-    document.getElementById('ladder').innerHTML = `<div class="rung"><span class="name">판단 보류</span><span class="price">—</span><span class="mult"></span><span class="note">아직 공개되지 않은 값: ${blank.map(f => esc(f.label)).join(', ')}</span></div>`;
+  const row0 = readRow(), price0 = val('공모가') || 0;
+  const blank = [PRICE, ...FIELDS].filter(f => f.key === '공모가' ? !price0 : row0[f.key] === null);
+  if (blank.length) {  // 빈 값을 학습 중앙값으로 채워 계산하지 않는다
+    const names = blank.map(f => f.key === '공모금액' ? '공모 주식 수' : f.key === MOOD ? '분위기(상장일 기준)' : f.label);
+    const after = blank.some(f => ['일반청약경쟁률', '확정유통가능비율'].includes(f.key));
+    document.getElementById('ladder').innerHTML = `<div class="rung"><span class="name">계산 보류</span><span class="price">—</span><span class="mult"></span><span class="note">${after ? '청약 결과(증권발행실적보고서)가 나오면 계산합니다. ' : ''}빈 값: ${names.map(esc).join(', ')}</span></div>`;
     document.getElementById('tickNote').textContent = '';
     document.getElementById('probs').innerHTML = '';
     document.getElementById('rangeOut').textContent = '';
@@ -205,19 +242,7 @@ function render() {
   renderCalc(row, out, price);
   document.getElementById('capWarn').hidden = !(b.Q50 >= 3.6);
 }
-for (const [key, el] of Object.entries(inputs)) el.addEventListener('input', () => {
-  for (const btn of document.querySelectorAll('[data-preset]')) btn.setAttribute('aria-pressed', 'false');
-  if (loadedSell) { loadedSell.edited.add(key); el.closest('.field').classList.add('edited'); sellSource(); }
-  render();
-});
-for (const btn of document.querySelectorAll('[data-preset]')) btn.addEventListener('click', () => {
-  for (const b2 of document.querySelectorAll('[data-preset]')) b2.setAttribute('aria-pressed', String(b2 === btn));
-  sellUnload(); setRow(presetRow(btn.dataset.preset), parseFloat(inputs['공모가'].value) || 20000); render();
-});
 for (const id of ['rLo', 'rHi']) document.getElementById(id).addEventListener('input', () => render());
-setRow(presetRow('example'), 20000);
-document.getElementById('rLo').value = 40000; document.getElementById('rHi').value = 50000;
-render();
 document.getElementById('reachWarn').innerHTML = EV ? (() => {
   const w = EV.reach_walk_forward[EV.reach_key], t4 = w['4.0배'], low = w['구간']['구간표'][0];
   const mid = EV.ladder.filter(t => t >= 1.2 && t <= 3.0).map(t => w[`${(+t).toFixed(1)}배`].auc);
@@ -467,7 +492,7 @@ document.getElementById('coefTable').innerHTML = `<thead><tr><th>변수</th><th>
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(bootstrap, 150); });
 })();
 
-// ---------- 매도 전략 시험 (상장일 가격 탭) ----------
+// ---------- 매도 전략 시험 ----------
 (function sellNote() {
   const el = document.getElementById('sellNote'), S = DATA.sell;
   if (!S) { el.hidden = true; return; }
@@ -512,25 +537,11 @@ function subPredict(row) {
   const H = SB.shares, shares = Math.exp(dot(subZ(H, H.features, row, false), H.coef) + H.intercept);
   return { Q20: raw[0], Q50: raw[1], Q80: raw[2], loss: 1 - up, shares };
 }
-const subInputs = {};
-if (SB) {
-  document.getElementById('subVer').textContent = SB.model_version;
-  const box = document.getElementById('subFields');
-  for (const f of SUB_FIELDS) {
-    const id = 'sub-' + f.key, div = document.createElement('div'); div.className = 'field';
-    div.innerHTML = `<label for="${id}">${f.label}</label><span class="inbox"><input id="${id}" type="number" inputmode="decimal" step="${f.step}"><span class="unit">${f.unit}</span></span><span class="help">${f.help}</span>`;
-    box.appendChild(div); subInputs[f.key] = div.querySelector('input');
-  }
-}
-function subSet(row) { for (const f of SUB_FIELDS) { const v = row[f.key]; subInputs[f.key].value = f.step >= 1 ? Math.round(v) : (+v).toFixed(2); } }
-let loaded = null;  // 목록에서 불러온 종목 { r, edited: Set }
+const subInputs = Object.fromEntries(SUB_FIELDS.map(f => [f.key, el[f.key]]));
+if (SB) document.getElementById('subVer').textContent = SB.model_version;
 function subRead() {
   const row = {};
-  for (const f of SUB_FIELDS) {
-    const s = subInputs[f.key].value.trim(), raw = loaded && !loaded.edited.has(f.key) ? loaded.r['청약입력'][f.key] : undefined;
-    // 불러온 값은 화면 반올림 전 원자료 정밀도로 계산한다
-    row[f.key] = s === '' ? null : (raw !== undefined && raw !== null ? raw : parseFloat(s));
-  }
+  for (const f of SUB_FIELDS) row[f.key] = val(f.key);
   row['공모금액'] = row['공모가'] && row['공모주식수'] ? row['공모가'] * row['공모주식수'] : null;
   return row;
 }
@@ -645,10 +656,10 @@ document.getElementById('cmaClear').addEventListener('click', () => {
 function subRender() {
   if (!SB) return;
   const row = subRead(), th = +document.getElementById('subTh').value;
-  const blank = loaded ? SUB_FIELDS.filter(f => row[f.key] === null) : [];
-  if (blank.length) {  // 실제 종목: 빈 값을 학습 중앙값으로 채워 계산하지 않는다
+  const blank = SUB_FIELDS.filter(f => row[f.key] === null);
+  if (blank.length) {  // 빈 값을 학습 중앙값으로 채워 계산하지 않는다
     document.getElementById('subVerdict').className = 'verdict skip';
-    document.getElementById('subVerdict').innerHTML = `<span class="head">판단 보류</span><span>아직 공개되지 않은 값이 있어 계산하지 않았습니다: ${blank.map(f => esc(f.label)).join(', ')}</span>`;
+    document.getElementById('subVerdict').innerHTML = `<span class="head">판단 보류</span><span>아직 없는 값이 있어 계산하지 않았습니다: ${blank.map(f => esc(f.key === '청약일분위기' ? '분위기(청약일 기준)' : f.label)).join(', ')}</span>`;
     document.getElementById('subCalib').textContent = '';
     document.getElementById('subLadder').innerHTML = '<div class="rung"><span class="name">시가 예상</span><span class="price">—</span><span class="mult"></span></div>';
     document.getElementById('subShares').innerHTML = '<dt>예상 균등 배정</dt><dd>—</dd>';
@@ -674,17 +685,14 @@ function subRender() {
   cmaRender();
 }
 if (SB) {
-  for (const [key, el] of Object.entries(subInputs)) el.addEventListener('input', () => {
-    for (const b of document.querySelectorAll('[data-subpreset]')) b.setAttribute('aria-pressed', 'false');
-    if (loaded) { loaded.edited.add(key); el.closest('.field').classList.add('edited'); upSource(); }
-    subRender();
+  for (const [key, input] of Object.entries(el)) input.addEventListener('input', () => {
+    for (const b of document.querySelectorAll('[data-preset]')) b.setAttribute('aria-pressed', 'false');
+    if (loaded) { loaded.edited.add(key); input.closest('.field').classList.add('edited'); srcRender(); }
+    renderAll();
   });
-  for (const btn of document.querySelectorAll('[data-subpreset]')) btn.addEventListener('click', () => {
-    for (const b of document.querySelectorAll('[data-subpreset]')) b.setAttribute('aria-pressed', String(b === btn));
-    upUnload(); subSet(subPreset(btn.dataset.subpreset)); subRender();
-  });
+  for (const btn of document.querySelectorAll('[data-preset]')) btn.addEventListener('click', () => { upUnload(); applyPreset(btn.dataset.preset); });
   for (const id of ['subTh', 'subSeg']) document.getElementById(id).addEventListener('change', subRender);
-  subSet(subPreset('mid')); subRender();
+  applyPreset('mid');
   const sel = SE && SE['선택'] ? SE['선택'] : null, pick = sel ? sel['앞에서_고른_조합'] : null;
   const c = SB.band.quantiles['0.5'].coef, lc = SB.loss.coef, name = { 확약신청률: '확약 신청률', 밴드상단초과신청비율: '밴드 상단 초과 신청 비율', 공모금액: '공모금액', 청약일분위기: '최근 공모주 분위기(청약일 기준)' };
   document.getElementById('subHow').innerHTML = `
@@ -740,93 +748,61 @@ function upRow(r) {
   b.addEventListener('click', () => upLoad(r));
   return b;
 }
-function upSource() {
-  const box = document.getElementById('subSource');
+function renderAll() { render(); subRender(); }
+function applyPreset(kind) {  // 두 모델의 예시를 한 번에: 청약 판단 쪽 분위수 + 상장일 쪽 분위수
+  const sub = subPreset(kind), sell = presetRow({ mid: 'median', strong: 'hot', weak: 'cold' }[kind] || 'median');
+  for (const f of ALL) putValue(f.key, sub[f.key] !== undefined ? sub[f.key] : sell[f.key]);
+  for (const f of ALL) el[f.key].closest('.field').classList.remove('edited');
+  for (const b of document.querySelectorAll('[data-preset]')) b.setAttribute('aria-pressed', String(b.dataset.preset === kind));
+  const price = val('공모가');
+  if (price) { document.getElementById('rLo').value = Math.round(price); document.getElementById('rHi').value = ''; }
+  renderAll();
+}
+function srcRender() {
+  const box = document.getElementById('srcBox');
   if (!loaded) { box.hidden = true; return; }
-  const r = loaded.r, ev = r['청약근거'] || {}, miss = r['청약미공개'] || {}, mood = r['분위기'];
-  const items = SUB_FIELDS.map(f => {
-    const v = r['청약입력'][f.key], e = ev[f.key], mark = loaded.edited.has(f.key) ? ' <b style="color:var(--warn)">직접 고침</b>' : '';
+  const r = loaded.r, ev = { ...(r['청약근거'] || {}), ...(r['상장근거'] || {}) }, miss = { ...(r['청약미공개'] || {}), ...(r['상장미공개'] || {}) };
+  const moods = { 청약일분위기: r['분위기'], [MOOD]: r['상장분위기'] };
+  const shown = (f, v) => f.key === '공모가' ? won(v) : f.key === '공모주식수' ? Math.round(v).toLocaleString('ko-KR') + '주' : `${fx(v)} ${f.unit}`;
+  const groups = GROUPS.map(([title, fields]) => `<li class="fgroup" style="list-style:none; margin-left:-18px">${esc(title)}</li>` + fields.map(f => {
+    const v = (r['청약입력'] || {})[f.key] ?? (r['상장입력'] || {})[f.key], e = ev[f.key], m = moods[f.key];
+    const mark = loaded.edited.has(f.key) ? ' <b style="color:var(--warn)">직접 고침</b>' : '';
     if (v === undefined || v === null) return `<li><b>${esc(f.label)}</b>: <span class="muted">${esc(miss[f.key] || '아직 공개 전')}</span>${mark}</li>`;
     let src = '';
-    if (f.key === '청약일분위기' && mood && mood['종목']) src = `직전 3개 ${mood['종목'].map(x => `${esc(x['회사명'] || x['종목'])} ${fx(x['고가배수'])}배`).join(' · ')}${mood['상태'] === '잠정' ? ` <b style="color:var(--warn)">잠정</b> (${esc(mood['사유'] || '')})` : ''}`;
+    if (m && m['종목']) src = `직전 3개 ${m['종목'].map(x => `${esc(x['회사명'] || x['종목'])} ${fx(x['고가배수'])}배`).join(' · ')}${m['상태'] === '잠정' ? ` <b style="color:var(--warn)">잠정</b> (${esc(m['사유'] || '')})` : ''}`;
     else if (e && e['접수번호']) src = dartLink(e['접수번호'], `공시 ${e['공개일'] || ''}`);
-    const shown = f.key === '공모가' ? won(v) : f.key === '공모주식수' ? Math.round(v).toLocaleString('ko-KR') + '주' : `${fx(v)} ${f.unit}`;
-    return `<li><b>${esc(f.label)}</b> ${shown} <span class="muted">· ${src}</span>${mark}</li>`;
-  }).join('');
-  const edited = loaded.edited.size;
+    return `<li><b>${esc(f.label)}</b> ${shown(f, v)} <span class="muted">· ${src}</span>${mark}</li>`;
+  }).join('')).join('');
+  const res = r['상장결과'], day = md((res || {})['상장일'] || r['상장예정일']), sub = r['청약'] || [];
+  const open = [...box.querySelectorAll('details')].map(d => d.open);  // 다시 그려도 펼친 칸은 그대로
+  const filled = ALL.filter(f => ((r['청약입력'] || {})[f.key] ?? (r['상장입력'] || {})[f.key]) != null).length;
   box.hidden = false;
-  box.innerHTML = `<div class="seg-ctl" style="justify-content:space-between"><span><span class="tag">목록에서 불러옴</span> <b>${esc(r['회사명'])}</b> · ${esc(r['단계'])} · 자료 기준 ${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))}</span>
-      <span class="presets">${edited ? '<button type="button" id="upRestore">원래 값으로</button>' : ''}<button type="button" id="upClear">목록 값 지우기</button></span></div>
-    <ul>${items}</ul>
-    <p class="why">${esc(r['단계설명'] || '')} 값 옆 링크는 그 숫자를 읽은 DART 원문입니다. ${edited ? '직접 고친 값으로 계산 중입니다(공시 기록은 바뀌지 않음).' : ''}</p>${extraHtml(r)}`;
-  const restore = document.getElementById('upRestore'); if (restore) restore.addEventListener('click', () => upLoad(r));
-  document.getElementById('upClear').addEventListener('click', () => { upUnload(); subSet(subPreset('mid')); document.querySelector('[data-subpreset="mid"]').setAttribute('aria-pressed', 'true'); subRender(); });
+  box.innerHTML = `<div class="seg-ctl" style="justify-content:space-between"><span><span class="tag">목록에서 불러옴</span> <b>${esc(r['회사명'])}</b> · ${esc(r['단계'])}${sub[0] ? ` · 청약 ${md(sub[0])}` : ''}${day ? ` · 상장 ${day}` : ''} · 자료 기준 ${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))}</span>
+      <span class="presets">${loaded.edited.size ? '<button type="button" id="srcRestore">원래 값으로</button>' : ''}<button type="button" id="srcClear">목록 값 지우기</button></span></div>
+    <p class="why">${esc(r['단계설명'] || '')} 공시에서 숫자 ${filled}/${ALL.length}개를 채웠습니다.${loaded.edited.size ? ' 직접 고친 값으로 계산 중입니다(공시 기록은 바뀌지 않음).' : ''}</p>
+    ${res ? `<p><b>실제 결과</b>: 시가 ${fx(res['시가배수'])}배 · 고가 ${fx(res['고가배수'])}배 (공모가 대비)</p>` : ''}
+    <details><summary>숫자 출처 (값 옆 링크 = 그 숫자를 읽은 DART 원문)</summary><ul style="margin-top:8px">${groups}</ul></details>${extraHtml(r)}`;
+  box.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; });
+  const restore = document.getElementById('srcRestore'); if (restore) restore.addEventListener('click', () => upLoad(r));
+  document.getElementById('srcClear').addEventListener('click', () => { upUnload(); applyPreset('mid'); });
 }
 function upUnload() {
   loaded = null;
-  for (const el of Object.values(subInputs)) el.closest('.field').classList.remove('edited');
+  for (const f of ALL) el[f.key].closest('.field').classList.remove('edited');
   for (const b of document.querySelectorAll('.uprow')) b.removeAttribute('aria-current');
-  upSource();
+  srcRender();
 }
 function upLoad(r, scroll = true) {
-  if (!SB) return;
   loaded = { r, edited: new Set() };
-  for (const f of SUB_FIELDS) {
-    const v = r['청약입력'][f.key], el = subInputs[f.key];
-    el.value = v === undefined || v === null ? '' : f.step >= 1 ? String(Math.round(v)) : (+v).toFixed(2);
-    el.closest('.field').classList.remove('edited');
-  }
-  for (const b of document.querySelectorAll('[data-subpreset]')) b.setAttribute('aria-pressed', 'false');
-  for (const b of document.querySelectorAll('.uprow')) { if (b.dataset.id === r.id) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
-  upSource(); subRender(); sellLoad(r);
-  const after = ['상장 대기', '상장'].includes(r['단계']);  // 청약이 끝났으면 상장일 가격 탭을 연다
-  if (!scroll) return;
-  document.getElementById(after ? 'tab-sell' : 'tab-sub').click();
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  document.getElementById(after ? 'sellSource' : 'subSource').scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
-}
-function sellLoad(r) {
-  loadedSell = { r, edited: new Set() };
-  const v = r['상장입력'] || {};
-  for (const f of FIELDS) {
-    const x = v[f.key], el = inputs[f.key];
-    el.value = x === undefined || x === null ? '' : f.step >= 1 ? String(Math.round(x / (f.scale || 1))) : (+(x / (f.scale || 1))).toFixed(2);
-    el.closest('.field').classList.remove('edited');
-  }
-  inputs['공모가'].value = v['공모가'] ? String(Math.round(v['공모가'])) : '';
-  inputs['공모가'].closest('.field').classList.remove('edited');
-  if (v['공모가']) { document.getElementById('rLo').value = Math.round(v['공모가']); document.getElementById('rHi').value = ''; }  // 공모가 이상일 확률
+  for (const f of ALL) { putValue(f.key, (r['청약입력'] || {})[f.key] ?? (r['상장입력'] || {})[f.key]); el[f.key].closest('.field').classList.remove('edited'); }
   for (const b of document.querySelectorAll('[data-preset]')) b.setAttribute('aria-pressed', 'false');
-  sellSource(); render();
-}
-function sellUnload() {
-  loadedSell = null;
-  for (const el of Object.values(inputs)) el.closest('.field').classList.remove('edited');
-  sellSource();
-}
-function sellSource() {
-  const box = document.getElementById('sellSource');
-  if (!loadedSell) { box.hidden = true; return; }
-  const r = loadedSell.r, v = r['상장입력'] || {}, ev = { ...(r['청약근거'] || {}), ...(r['상장근거'] || {}) }, miss = r['상장미공개'] || {}, mood = r['상장분위기'], res = r['상장결과'];
-  const items = [PRICE, ...FIELDS].map(f => {
-    const x = v[f.key], e = ev[f.key], mark = loadedSell.edited.has(f.key) ? ' <b style="color:var(--warn)">직접 고침</b>' : '';
-    if (x === undefined || x === null) return `<li><b>${esc(f.label)}</b>: <span class="muted">${esc(miss[f.key] || '아직 공개 전')}</span>${mark}</li>`;
-    let src = '';
-    if (f.key === MOOD && mood && mood['종목']) src = `직전 3개 ${mood['종목'].map(m => `${esc(m['회사명'] || m['종목'])} ${fx(m['고가배수'])}배`).join(' · ')}${mood['상태'] === '잠정' ? ` <b style="color:var(--warn)">잠정</b> (${esc(mood['사유'] || '')})` : ''}`;
-    else if (e && e['접수번호']) src = dartLink(e['접수번호'], `공시 ${e['공개일'] || ''}`);
-    else if (f.key === '공모금액') src = '확정 공모가 × 공모 주식 수';
-    const shown = f.key === '공모가' ? won(x) : f.key === '공모금액' ? `${Math.round(x / 1e8).toLocaleString('ko-KR')}억 원` : `${fx(x)} ${f.unit}`;
-    return `<li><b>${esc(f.label)}</b> ${shown} <span class="muted">· ${src}</span>${mark}</li>`;
-  }).join('');
-  const day = md((res || {})['상장일'] || r['상장예정일']);
-  box.hidden = false;
-  box.innerHTML = `<div class="seg-ctl" style="justify-content:space-between"><span><span class="tag">목록에서 불러옴</span> <b>${esc(r['회사명'])}</b> · ${esc(r['단계'])}${day ? ` · 상장 ${day}` : ''} · 자료 기준 ${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))}</span>
-      <span class="presets">${loadedSell.edited.size ? '<button type="button" id="sellRestore">원래 값으로</button>' : ''}<button type="button" id="sellClear">목록 값 지우기</button></span></div>
-    <ul>${items}</ul>
-    ${res ? `<p><b>실제 결과</b>: 시가 ${fx(res['시가배수'])}배 · 고가 ${fx(res['고가배수'])}배 (공모가 대비)</p>` : ''}
-    <p class="why">일반청약 경쟁률·유통가능 비율은 청약 뒤 증권발행실적보고서가 나와야 채워집니다. 값 옆 링크는 그 숫자를 읽은 DART 원문입니다.</p>${extraHtml(r)}`;
-  const restore = document.getElementById('sellRestore'); if (restore) restore.addEventListener('click', () => sellLoad(r));
-  document.getElementById('sellClear').addEventListener('click', () => { sellUnload(); setRow(presetRow('example'), 20000); document.querySelector('[data-preset="example"]').setAttribute('aria-pressed', 'true'); render(); });
+  for (const b of document.querySelectorAll('.uprow')) { if (b.dataset.id === r.id) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
+  const price = val('공모가');  // 가격 구간은 공모가 이상일 확률로 맞추고, 공모가가 없으면 비운다
+  document.getElementById('rLo').value = price ? Math.round(price) : ''; document.getElementById('rHi').value = '';
+  srcRender(); renderAll();
+  if (!scroll) return;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.getElementById('srcBox').scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
 }
 function upList() {
   if (!UP || !Array.isArray(UP['종목'])) return;
@@ -842,7 +818,7 @@ function upList() {
   const S = UP['요약'] || {}, krxGap = ((S['원천'] || {})['오류'] || []).some(e => e['원천'] === 'KRX');
   document.getElementById('upMeta').innerHTML = `자료 기준 <b class="num">${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))}</b> · DART 공시와 KRX 시세(${esc(S['KRX최신거래일'] || '')}까지${krxGap ? ', 그다음 거래일 시세는 아직 제공 전' : ''}) · 청약 판단은 손실 확률 ${pct(UP['청약기준'])} 이하이면 "청약". 상장 예정일은 KIND 공모기업현황(주관사 제공, 청약일이 최신 공시와 같을 때만)과 청약 뒤 증권발행실적보고서에서 가져옵니다. 개인 연구용 계산 결과이며 투자 권유가 아닙니다.`;
   panel.hidden = false;
-  document.getElementById('tab-card').hidden = !(UP['성적표'] && (UP['성적표']['종목'] || []).length);
+  document.getElementById('cardSec').hidden = !(UP['성적표'] && (UP['성적표']['종목'] || []).length);
   renderCard();
   if (loaded) {  // 새 자료가 와도 보던 종목은 유지하고, 직접 고친 값이 없으면 새 값으로 바꾼다
     const again = rows.find(r => r.id === loaded.r.id);
@@ -887,7 +863,7 @@ function extraHtml(r) {
     ${src ? `<p class="why">원문: ${src}</p>` : ''}</div></details>`;
 }
 
-// ---------- ③ 성적표 ----------
+// ---------- 성적표 ----------
 function renderCard() {
   const C = UP && UP['성적표'];
   const facts = document.getElementById('cardFacts'), note = document.getElementById('cardNote'), table = document.getElementById('cardTable');
@@ -921,18 +897,4 @@ function renderCard() {
   }).join('')}</tbody>`;
 }
 
-// ---------- 탭 ----------
-(function tabs() {
-  const tabsEl = [...document.querySelectorAll('[role="tab"]')];
-  function show(id, save) {
-    for (const t of tabsEl) {
-      const on = t.id === id; t.setAttribute('aria-selected', String(on));
-      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
-    }
-    if (save) { try { localStorage.setItem('ipo-tab', id); } catch (e) { /* storage unavailable */ } }
-    dispatchEvent(new Event('resize'));  // width-dependent charts in the shown pane
-  }
-  for (const t of tabsEl) t.addEventListener('click', () => show(t.id, true));
-  let saved = null; try { saved = localStorage.getItem('ipo-tab'); } catch (e) { /* storage unavailable */ }
-  if (saved && document.getElementById(saved)) show(saved, false);
-})();
+

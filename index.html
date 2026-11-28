@@ -130,6 +130,7 @@ summary { cursor: pointer; font-weight: 600; }
 .rangeout { font-size: .95rem; }
 .rangeout b { font-family: var(--mono); font-size: 1.2rem; color: var(--up); }
 @media (prefers-reduced-motion: no-preference) { .bar > span, .ctrack .seg { transition: width .25s ease, left .25s ease; } }
+.fgroup { font-size: .78rem; font-weight: 700; color: var(--muted); padding-top: 12px; letter-spacing: .02em; }
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
 .tabs button { font-weight: 600; padding: 8px 14px; }
 .tabs button[aria-selected="true"] { background: var(--accent); color: var(--panel); border-color: var(--accent); }
@@ -166,12 +167,7 @@ tr.on td { background: var(--soft); font-weight: 600; }
   <header style="display:grid; gap:10px">
     <span class="tag">IPO 모델 · 공개된 정보만 사용 · 만든 사람 Kuro</span>
     <h1>공모주 계산기</h1>
-    <p class="lede">공모주는 두 번 결정합니다. <b>① 청약할까?</b>(수요예측 결과가 나온 뒤, 청약 시작 전) <b>② 상장일에 얼마에 팔까?</b>(청약이 끝난 뒤, 상장 전날). 탭 ①에는 청약 마감 전 비례·CMA 비교도 있습니다. 단계에 맞는 탭을 고르세요.</p>
-    <div class="tabs" role="tablist" aria-label="계산 단계">
-      <button type="button" role="tab" id="tab-sub" aria-controls="pane-sub" aria-selected="true">① 청약할까? (청약 전)</button>
-      <button type="button" role="tab" id="tab-sell" aria-controls="pane-sell" aria-selected="false">② 상장일 가격 (상장 전날)</button>
-      <button type="button" role="tab" id="tab-card" aria-controls="pane-card" aria-selected="false" hidden>③ 성적표</button>
-    </div>
+    <p class="lede">목록에서 종목을 누르면 공시 숫자가 채워지고, <b>청약할지</b>(수요예측 결과가 나온 뒤)와 <b>상장일에 얼마까지 갈지</b>(청약 결과가 나온 뒤)가 한 화면에 나옵니다. 숫자를 직접 넣어도 됩니다.</p>
   </header>
 
   <section class="panel" id="upPanel" aria-labelledby="upTitle" hidden>
@@ -184,97 +180,133 @@ tr.on td { background: var(--soft); font-weight: 600; }
     <details id="upPastBox"><summary>최근 상장·철회 <span class="muted" id="upPastN"></span></summary><div class="uplist" id="upPast" style="margin-top:10px"></div></details>
   </section>
 
-  <div class="pane" id="pane-sub" role="tabpanel" aria-labelledby="tab-sub">
-    <section style="display:grid; gap:8px">
-      <span class="tag">청약 전 판단 · 모델 <span id="subVer"></span></span>
-      <h2>이 공모주, 균등 청약할까?</h2>
-      <p class="lede">확정 공모가와 수요예측 결과가 공시된 뒤, 청약 시작 전에 알 수 있는 숫자만 씁니다(청약 경쟁률·확정 유통 물량은 아직 모르므로 쓰지 않음). 상장일 <b>시가에 판다</b>고 보고 계산합니다. 과거 시험에서 가장 나았던 단순한 매도 방법입니다.</p>
-    </section>
-    <div class="panel srcbox" id="subSource" hidden aria-live="polite"></div>
-    <div class="grid2">
-      <form class="panel" id="subForm" autocomplete="off">
+  <section style="display:grid; gap:8px" id="calcTop">
+    <span class="tag">계산기 · 청약 판단 <span id="subVer"></span> · 상장일 가격 <span id="ver"></span></span>
+    <h2>청약할까? 상장일엔 얼마까지 갈까?</h2>
+    <p class="lede">청약 판단은 공모 조건과 수요예측 결과로, 상장일 목표가는 청약 결과(일반청약 경쟁률·유통가능 비율)까지 <span id="nfeat"></span>개 숫자로 계산합니다. 아직 없는 숫자가 있으면 그 결과만 보류합니다. 둘 다 <b>상장일 시가·고가</b> 기준입니다.</p>
+  </section>
+  <div class="panel srcbox" id="srcBox" hidden aria-live="polite"></div>
+  <div class="grid2">
+    <div style="display:grid; gap:20px; min-width:0">
+      <form class="panel" id="form" autocomplete="off">
         <div style="display:grid; gap:8px">
-          <span class="tag">입력 (발행조건확정 공시·투자설명서)</span>
-          <div class="presets" role="group" aria-label="청약 예시 불러오기">
-            <button type="button" data-subpreset="mid" aria-pressed="true">중간 종목</button>
-            <button type="button" data-subpreset="strong" aria-pressed="false">수요 강한 예시</button>
-            <button type="button" data-subpreset="weak" aria-pressed="false">수요 약한 예시</button>
+          <span class="tag">입력</span>
+          <div class="presets" role="group" aria-label="예시 불러오기">
+            <button type="button" data-preset="mid" aria-pressed="true">중간 종목</button>
+            <button type="button" data-preset="strong" aria-pressed="false">수요 강한 예시</button>
+            <button type="button" data-preset="weak" aria-pressed="false">수요 약한 예시</button>
           </div>
         </div>
-        <div id="subFields"></div>
+        <div id="fields"></div>
       </form>
-      <div style="display:grid; gap:20px; min-width:0">
-        <div class="panel">
-          <span class="tag">판단</span>
-          <div class="verdict" id="subVerdict"></div>
-          <div class="seg-ctl"><label for="subTh">청약 기준: 손실 확률이</label>
-            <select id="subTh"><option value="0.1">10% 이하</option><option value="0.15">15% 이하</option><option value="0.2" selected>20% 이하 (확정 기준)</option><option value="0.25">25% 이하</option><option value="0.3">30% 이하</option><option value="1">상관없이 전부</option></select>
-            <span class="muted" style="font-size:.85rem">이면 청약</span></div>
-          <p class="why" id="subCalib"></p>
-        </div>
-        <div class="panel">
-          <span class="tag">상장일 시가 예상</span>
-          <div class="ladder" id="subLadder"></div>
-        </div>
-        <div class="panel">
-          <span class="tag">균등 배정과 예상 이익 (1계좌)</span>
-          <dl class="kv" id="subShares"></dl>
-          <p class="why">균등 배정 = 일반 배정 물량의 절반을 청약한 계좌 수로 똑같이 나눈 것. 1주보다 적으면 추첨입니다. 계좌 수는 청약 전에는 모르므로 과거 비슷한 공모로 어림했습니다(보통 1.4배 정도 틀림). 비례 배정·수수료는 넣지 않았습니다.</p>
-        </div>
+      <div class="panel">
+        <span class="tag">내가 정한 가격 구간의 확률</span>
+        <div class="rangebox"><input id="rLo" type="number" inputmode="decimal" step="50" aria-label="구간 하한(원)"><span class="muted">원 ~</span><input id="rHi" type="number" inputmode="decimal" step="50" aria-label="구간 상한(원)"></div>
+        <p class="rangeout" id="rangeOut"></p>
+        <p class="why">상장일 고가가 이 구간(하한 이상, 상한 미만)에서 끝날 확률입니다. 상한을 비우면 "하한 이상"입니다. 기준점 사이(예: 2.2배)는 앞뒤 기준점 확률을 직선으로 이어 어림합니다.</p>
       </div>
     </div>
-    <section class="panel" id="cmaPanel" aria-labelledby="cmaTitle">
-      <div style="display:grid; gap:8px">
-        <span class="tag">청약 마감 전 · 자기자금 비례 검토</span>
-        <h2 id="cmaTitle">비례로 더 넣으면, CMA에 둘 때보다 남을까?</h2>
-        <p class="lede">균등 최소 청약에 <b>추가하는 돈</b>을 계산합니다. 사용 중인 CMA의 <b>세후 연 수익률</b>과 증권사별 <b>비례경쟁률</b>을 입력하세요. 금리와 기간은 실제 조건을 확인해서 넣습니다.</p>
-        <div class="presets"><button type="button" id="cmaDemo">가상 예시 입력</button><button type="button" id="cmaClear">입력 비우기</button><span class="muted" id="cmaMode">실제 조건을 직접 입력</span></div>
+    <div style="display:grid; gap:20px; min-width:0">
+      <div class="panel">
+        <span class="tag">① 청약할까? · 손실 확률 기준</span>
+        <div class="verdict" id="subVerdict"></div>
+        <div class="seg-ctl"><label for="subTh">청약 기준: 손실 확률이</label>
+          <select id="subTh"><option value="0.1">10% 이하</option><option value="0.15">15% 이하</option><option value="0.2" selected>20% 이하 (확정 기준)</option><option value="0.25">25% 이하</option><option value="0.3">30% 이하</option><option value="1">상관없이 전부</option></select>
+          <span class="muted" style="font-size:.85rem">이면 청약</span></div>
+        <p class="why" id="subCalib"></p>
+        <span class="tag">상장일 시가 예상</span>
+        <div class="ladder" id="subLadder"></div>
+        <span class="tag">균등 배정과 예상 이익 (1계좌)</span>
+        <dl class="kv" id="subShares"></dl>
+        <p class="why">균등 배정 = 일반 배정 물량의 절반을 청약한 계좌 수로 똑같이 나눈 것. 1주보다 적으면 추첨입니다. 계좌 수는 청약 전에는 모르므로 과거 비슷한 공모로 어림했습니다(보통 1.4배 정도 틀림). 비례 배정·수수료는 넣지 않았습니다.</p>
       </div>
-      <div class="grid2">
-        <form id="cmaForm" autocomplete="off">
-          <p class="why">공모가 <b class="num" id="cmaOffer">—</b> · 위 청약 입력의 공모가를 함께 사용합니다.</p>
-          <div id="cmaFields"></div>
-        </form>
-        <div style="display:grid; gap:14px; min-width:0">
-          <p class="warnbox" id="cmaStatus" role="status" aria-live="polite">입력값을 확인해 주세요.</p>
-          <dl class="kv" id="cmaSummary"></dl>
-          <div class="field"><label for="cmaSale">직접 정한 매도가</label><span class="inbox"><input id="cmaSale" type="number" min="0" step="1" inputmode="decimal"><span class="unit">원</span></span><span class="help">선택 입력. 이 가격에 팔았을 때 추가 비례의 손익을 확인합니다.</span></div>
-          <p class="why" id="cmaCustom"></p>
-        </div>
+      <div class="panel">
+        <span class="tag">② 상장일 고가 목표가</span>
+        <div class="ladder" id="ladder"></div>
+        <p class="why" id="tickNote"></p>
+        <div class="warnbox" id="capWarn" hidden>중앙 목표가가 4배 상한에 가깝습니다. 2026년 검증에서 이런 종목은 실제로 크게 올라도 보수 하단에 못 미친 경우가 있었습니다(7개 중 4개). 지정가는 한 단계 더 낮게 보는 것이 안전합니다.</div>
+        <div class="warnbox" id="sellNote"></div>
       </div>
-      <div class="tablewrap"><table id="cmaPrices" aria-label="매도가 가정별 추가 비례 손익"></table></div>
-      <p class="why">금리 비용은 실제 지출이 아니라 <b>청약 대신 CMA에 뒀다면 받을 이자</b>입니다. 수수료는 기존 설정대로 제외합니다. 배정은 단수주·청약단위·한도를 반영하지 않은 연속 근사이며, 표의 가격은 확률을 붙이지 않은 가정입니다. 실제 배정·최종 경쟁률이 달라질 수 있으므로 자동 청약 추천이나 추천 금액으로 쓰지 않습니다.</p>
-      <details><summary>계산 방법</summary><div class="why" style="display:grid; gap:6px; margin-top:10px">
-        <p>추가 배정 근사 = 추가 증거금 ÷ (공모가 × 증거금률 × 비례경쟁률)</p>
-        <p>CMA 기회비용 = 세후 연 수익률 ÷ 365 × (추가 증거금 × 환불까지 일수 + 추가 배정대금 × 환불 후 대금 회수까지 일수)</p>
-        <p>손익분기 매도가 = 공모가 + CMA 기회비용 ÷ 추가 배정 근사. 화면은 손실이 나지 않는 방향으로 호가를 올림합니다.</p>
-      </div></details>
-    </section>
+      <div class="panel">
+        <span class="tag">상장일 고가 도달 확률</span>
+        <div class="probs" id="probs"></div>
+        <p class="why">각 배수 이상을 상장일 장중에 한 번이라도 찍을 확률입니다. 높은 배수일수록 확률이 낮거나 같게 맞춥니다. 4.0배는 정확히 공모가의 4배(따따블, 가격제한 상단)입니다.</p>
+        <div class="warnbox" id="reachWarn"></div>
+      </div>
+    </div>
+  </div>
 
-    <section class="panel" aria-labelledby="subRulesTitle">
+      <section class="panel" id="cmaPanel" aria-labelledby="cmaTitle">
+    <div style="display:grid; gap:8px">
+      <span class="tag">청약 마감 전 · 자기자금 비례 검토</span>
+      <h2 id="cmaTitle">비례로 더 넣으면, CMA에 둘 때보다 남을까?</h2>
+      <p class="lede">균등 최소 청약에 <b>추가하는 돈</b>을 계산합니다. 사용 중인 CMA의 <b>세후 연 수익률</b>과 증권사별 <b>비례경쟁률</b>을 입력하세요. 금리와 기간은 실제 조건을 확인해서 넣습니다.</p>
+      <div class="presets"><button type="button" id="cmaDemo">가상 예시 입력</button><button type="button" id="cmaClear">입력 비우기</button><span class="muted" id="cmaMode">실제 조건을 직접 입력</span></div>
+    </div>
+    <div class="grid2">
+      <form id="cmaForm" autocomplete="off">
+        <p class="why">공모가 <b class="num" id="cmaOffer">—</b> · 위 청약 입력의 공모가를 함께 사용합니다.</p>
+        <div id="cmaFields"></div>
+      </form>
+      <div style="display:grid; gap:14px; min-width:0">
+        <p class="warnbox" id="cmaStatus" role="status" aria-live="polite">입력값을 확인해 주세요.</p>
+        <dl class="kv" id="cmaSummary"></dl>
+        <div class="field"><label for="cmaSale">직접 정한 매도가</label><span class="inbox"><input id="cmaSale" type="number" min="0" step="1" inputmode="decimal"><span class="unit">원</span></span><span class="help">선택 입력. 이 가격에 팔았을 때 추가 비례의 손익을 확인합니다.</span></div>
+        <p class="why" id="cmaCustom"></p>
+      </div>
+    </div>
+    <div class="tablewrap"><table id="cmaPrices" aria-label="매도가 가정별 추가 비례 손익"></table></div>
+    <p class="why">금리 비용은 실제 지출이 아니라 <b>청약 대신 CMA에 뒀다면 받을 이자</b>입니다. 수수료는 기존 설정대로 제외합니다. 배정은 단수주·청약단위·한도를 반영하지 않은 연속 근사이며, 표의 가격은 확률을 붙이지 않은 가정입니다. 실제 배정·최종 경쟁률이 달라질 수 있으므로 자동 청약 추천이나 추천 금액으로 쓰지 않습니다.</p>
+    <details><summary>계산 방법</summary><div class="why" style="display:grid; gap:6px; margin-top:10px">
+      <p>추가 배정 근사 = 추가 증거금 ÷ (공모가 × 증거금률 × 비례경쟁률)</p>
+      <p>CMA 기회비용 = 세후 연 수익률 ÷ 365 × (추가 증거금 × 환불까지 일수 + 추가 배정대금 × 환불 후 대금 회수까지 일수)</p>
+      <p>손익분기 매도가 = 공모가 + CMA 기회비용 ÷ 추가 배정 근사. 화면은 손실이 나지 않는 방향으로 호가를 올림합니다.</p>
+    </div></details>
+  </section>
+
+  <section style="display:grid; gap:14px" id="cardSec" hidden>
+    <div style="display:grid; gap:8px">
+      <span class="tag">모델 성적표 · 상장한 공모주</span>
+      <h2>사전 판단과 목표가, 실제로는 어땠나</h2>
+      <p class="lede">상장한 공모주마다 <b>청약 전 판단</b>(손실 확률 20% 기준, 시가에 판다고 가정)과 <b>상장 전 목표가</b>를 실제 상장일 시가·고가와 비교합니다. 맥미니가 매일 기록을 쌓습니다.</p>
+    </div>
+    <div class="facts" id="cardFacts"></div>
+    <p class="why" id="cardNote"></p>
+    <div class="panel">
+      <span class="tag">종목별</span>
+      <div class="tablewrap"><table id="cardTable"></table></div>
+      <p class="why">사전 판단이 "청약"인데 시가가 공모가 아래면 틀림(손실), "건너뛰기"인데 시가가 공모가 이상이면 틀림(이익 놓침). 균등 배정은 0.5 × 일반 배정 수량 ÷ 청약 계좌 수로 어림한 1계좌 평균입니다.</p>
+    </div>
+  </section>
+
+  <section style="display:grid; gap:10px">
+    <span class="tag">자세히 · 모델 설명과 검증</span>
+  </section>
+  <details>
+    <summary>청약 판단 규칙의 과거 성적(손실 확률 기준별)</summary>
+    <div style="display:grid; gap:12px; margin-top:10px">
       <span class="tag">과거에 이 규칙대로 했다면</span>
       <h2 id="subRulesTitle">손실 확률 기준별 결과 (1계좌, 균등 배정, 시가 매도)</h2>
       <div class="seg-ctl"><label for="subSeg">시험 구간</label>
         <select id="subSeg"><option value="dev">2024년 7월~2025년 (120종목)</option><option value="ref">2026년 (48종목, 이 모델을 고를 때 안 씀)</option></select></div>
       <div class="tablewrap"><table id="subRules"></table></div>
       <p class="why" id="subRulesSay"></p>
-    </section>
-    <section class="panel" aria-labelledby="subHowTitle">
+    
+    </div>
+  </details>
+  <details>
+    <summary>청약 판단은 무엇을 보나</summary>
+    <div style="display:grid; gap:12px; margin-top:10px">
       <span class="tag">이 판단을 만든 방법</span>
       <h2 id="subHowTitle">무엇을 보고 판단하나</h2>
       <div id="subHow" style="display:grid; gap:10px"></div>
       <div class="warnbox" id="subWarn"></div>
-    </section>
-  </div>
-
-  <div class="pane" id="pane-sell" role="tabpanel" aria-labelledby="tab-sell" hidden>
-  <header style="display:grid; gap:8px">
-    <span class="tag">상장일 가격 모델 <span id="ver"></span> · 상장 전 정보만 사용</span>
-    <h2>상장일 고가는 얼마까지 갈까</h2>
-    <p class="lede">청약이 끝난 뒤 상장 전날 알 수 있는 숫자 <span id="nfeat"></span>개를 넣으면, 상장일에 주가가 <b>최고 얼마까지 갈지</b>를 알려 줍니다. 처음 화면은 <b>가상의 예시 종목</b>입니다. 청약 열기와 시장 분위기는 좋지만, 첫날 풀리는 주식이 많고 기관 확약은 적은 경우입니다. 실제 종목 숫자로 바꿔 넣어 보세요.</p>
-  </header>
-
-  <section class="panel" aria-labelledby="simple-title">
+    
+    </div>
+  </details>
+  <details>
+    <summary>상장일 고가는 무엇이 정하나</summary>
+    <div style="display:grid; gap:12px; margin-top:10px">
     <span class="tag">한눈에 보기</span>
     <h2 id="simple-title">상장일 고가는 "첫날 사려는 돈"과 "첫날 팔려는 주식"의 싸움입니다</h2>
     <div class="scale" role="img" aria-label="왼쪽은 주가를 올리는 힘, 오른쪽은 누르는 힘">
@@ -296,58 +328,24 @@ tr.on td { background: var(--soft); font-weight: 600; }
     </div>
     <div class="facts" id="facts"></div>
     <p class="why">이 결론은 변수 67개를 1~3개씩 묶은 5만여 가지 모델을 전부 시험해서 얻었습니다. 영향이 거의 0이던 기관 경쟁률·공모가 조정률은 뺐고(v1.1.0), "최근 공모주 분위기"는 정의 36가지를 시험해 <b>직전 3개 평균</b>으로 바꿨습니다(v1.2.0, 시험 손실 −8.7%).</p>
-  </section>
-
-  <div class="panel srcbox" id="sellSource" hidden aria-live="polite"></div>
-  <div class="grid2">
-    <div style="display:grid; gap:20px; min-width:0">
-    <form class="panel" id="form" autocomplete="off">
-      <div style="display:grid; gap:8px">
-        <span class="tag">입력</span>
-        <div class="presets" role="group" aria-label="예시 불러오기">
-          <button type="button" data-preset="example" aria-pressed="true">예시 종목(가상)</button>
-          <button type="button" data-preset="median" aria-pressed="false">중간 종목</button>
-          <button type="button" data-preset="hot" aria-pressed="false">수급 강한 예시</button>
-          <button type="button" data-preset="cold" aria-pressed="false">수급 약한 예시</button>
-        </div>
-      </div>
-      <div id="fields"></div>
-    </form>
-      <div class="panel">
-        <span class="tag">내가 정한 가격 구간의 확률</span>
-        <div class="rangebox"><input id="rLo" type="number" inputmode="decimal" step="50" aria-label="구간 하한(원)"><span class="muted">원 ~</span><input id="rHi" type="number" inputmode="decimal" step="50" aria-label="구간 상한(원)"></div>
-        <p class="rangeout" id="rangeOut"></p>
-        <p class="why">상장일 고가가 이 구간(하한 이상, 상한 미만)에서 끝날 확률입니다. 상한을 비우면 "하한 이상"입니다. 기준점 사이(예: 2.2배)는 앞뒤 기준점 확률을 직선으로 이어 어림합니다.</p>
-      </div>
+  
     </div>
-
-    <div style="display:grid; gap:20px; min-width:0">
-      <div class="panel">
-        <span class="tag">상장일 고가 목표가</span>
-        <div class="ladder" id="ladder"></div>
-        <p class="why" id="tickNote"></p>
-        <div class="warnbox" id="sellNote"></div>
-      </div>
-      <div class="panel">
-        <span class="tag">상장일 고가 도달 확률</span>
-        <div class="probs" id="probs"></div>
-        <p class="why">각 배수 이상을 상장일 장중에 한 번이라도 찍을 확률입니다. 높은 배수일수록 확률이 낮거나 같게 맞춥니다. 4.0배는 정확히 공모가의 4배(따따블, 가격제한 상단)입니다.</p>
-        <div class="warnbox" id="reachWarn"></div>
-      </div>
-    </div>
-  </div>
-
-  <section class="panel">
+  </details>
+  <details>
+    <summary>상장일 목표가 계산 과정 (지금 입력값 그대로)</summary>
+    <div style="display:grid; gap:12px; margin-top:10px">
     <div style="display:grid; gap:4px">
       <span class="tag">계산 과정 · 지금 입력값 그대로</span>
       <h2>위 목표가는 이렇게 계산됐습니다</h2>
       <p class="why">공모가에 그냥 정해진 숫자를 곱하는 것이 아닙니다. 먼저 입력한 숫자들로 <b>"이 종목은 공모가의 몇 배까지 갈까"</b>를 계산하고, 그 배수를 공모가에 곱합니다. 입력을 바꾸면 아래 숫자가 모두 다시 계산됩니다.</p>
     </div>
     <div id="calc" style="display:grid; gap:16px"></div>
-    <div class="warnbox" id="capWarn" hidden>중앙 목표가가 4배 상한에 가깝습니다. 2026년 검증에서 이런 종목은 실제로 크게 올라도 보수 하단에 못 미친 경우가 있었습니다(7개 중 4개). 지정가는 한 단계 더 낮게 보는 것이 안전합니다.</div>
-  </section>
-
-  <section class="panel" aria-labelledby="how-title">
+  
+    </div>
+  </details>
+  <details>
+    <summary>이 계산기를 만든 과정</summary>
+    <div style="display:grid; gap:12px; margin-top:10px">
     <span class="tag">이 계산기를 만든 과정</span>
     <h2 id="how-title">무엇을 했고, 영향력 숫자는 어디서 나왔나</h2>
     <ol class="process">
@@ -359,8 +357,9 @@ tr.on td { background: var(--soft); font-weight: 600; }
       <li><b>최종 모델을 만들었습니다.</b> 시험이 끝난 뒤 246개 전부로 다시 학습한 것이 이 계산기의 모델(<span class="num" id="ver2"></span>)입니다.</li>
     </ol>
     <div class="warnbox">한계: 상장 전 숫자로는 시장 급랭을 미리 알 수 없습니다. 2024년 4분기처럼 공모주 시장이 갑자기 식은 시기에는 보수 하단 도달률이 50%대까지 떨어졌습니다.</div>
-  </section>
-
+  
+    </div>
+  </details>
   <details>
     <summary>자세히 ① 변수 <span id="nfeat2"></span>개 각각의 뜻과 영향</summary>
     <div style="display:grid; gap:12px">
@@ -401,23 +400,8 @@ tr.on td { background: var(--soft); font-weight: 600; }
     </details>
     <p class="foot">투자 판단을 돕는 통계 모델이며 수익을 보장하지 않습니다. 목표가 도달은 체결을 뜻하지 않습니다. 호가 잔량, 주문 순서, 수수료에 따라 지정가가 체결되지 않을 수 있습니다.</p>
   </section>
-  </div>
-  <div class="pane" id="pane-card" role="tabpanel" aria-labelledby="tab-card" hidden>
-    <section style="display:grid; gap:8px">
-      <span class="tag">모델 성적표 · 상장한 공모주</span>
-      <h2>사전 판단과 목표가, 실제로는 어땠나</h2>
-      <p class="lede">상장한 공모주마다 <b>청약 전 판단</b>(손실 확률 20% 기준, 시가에 판다고 가정)과 <b>상장 전 목표가</b>를 실제 상장일 시가·고가와 비교합니다. 맥미니가 매일 기록을 쌓습니다.</p>
-    </section>
-    <div class="facts" id="cardFacts"></div>
-    <p class="why" id="cardNote"></p>
-    <section class="panel">
-      <span class="tag">종목별</span>
-      <div class="tablewrap"><table id="cardTable"></table></div>
-      <p class="why">사전 판단이 "청약"인데 시가가 공모가 아래면 틀림(손실), "건너뛰기"인데 시가가 공모가 이상이면 틀림(이익 놓침). 균등 배정은 0.5 × 일반 배정 수량 ÷ 청약 계좌 수로 어림한 1계좌 평균입니다.</p>
-    </section>
-  </div>
   <footer class="foot" style="border-top:1px solid var(--line); padding-top:12px">만든 사람 <b>Kuro</b> · 개인 연구용 공모주 계산기입니다. 공시(DART)·시세(KRX)로 평일 08:30·18:30에 자동 갱신되며, 투자 권유가 아닙니다.</footer>
 </div>
 
 <script src="calc-data.js?v=254145e439"></script>
-<script src="calc.js?v=d018fb270d"></script>
+<script src="calc.js?v=28468dcf09"></script>
