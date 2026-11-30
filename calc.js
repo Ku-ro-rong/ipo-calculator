@@ -845,7 +845,8 @@ function upBrokers(r) {
   const lead = r['주관사'].filter(x => x['역할'] !== '인수').map(x => brkName(x['이름'])), other = r['주관사'].filter(x => x['역할'] === '인수').map(x => brkName(x['이름']));
   return lead.length ? esc(lead.join('·')) + (other.length ? ` <span class="muted">+ 인수 ${esc(other.join('·'))}</span>` : '') : '<span class="muted">주관사 미확인</span>';
 }
-// 청약 기준: 위 ① 콤보박스 값. 맥미니가 저장한 판단(확정 기준 20%) 대신 저장된 손실 확률을 이 값과 비교한다.
+// 청약 기준: 위 ① 콤보박스 값(확정 기준 40%, 2026-11-30 사용자 결정 — 그전 20%). 맥미니가 저장한 판단 대신 저장된 손실 확률을 이 값과 비교한다.
+const TH_CONFIRMED = 0.4;
 function curTh() { return +document.getElementById('subTh').value; }
 function thLabel(th = curTh()) { return th >= 1 ? '기준 없음(전부 청약)' : `손실 확률 ${pct(th)} 이하`; }
 function goBy(j, th = curTh()) { return !!j && j['손실확률'] != null && (th >= 1 || j['손실확률'] <= th); }
@@ -1048,7 +1049,7 @@ function upList() {
   upShowTab(upTab);
   const S = UP['요약'] || {}, krxGap = ((S['원천'] || {})['오류'] || []).some(e => e['원천'] === 'KRX');
   document.getElementById('upMeta').innerHTML = `${esc(UP['기준시각'].replace('T', ' ').slice(5, 16).replace('-', '/'))} 자료 · 청약 기준 <b>${esc(thLabel())}</b>`;
-  document.getElementById('upSrc').innerHTML = `자료 기준 ${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))} · DART 공시와 KRX 시세(${esc(S['KRX최신거래일'] || '')}까지${krxGap ? ', 그다음 거래일 시세는 아직 제공 전' : ''}). 청약 기준은 오른쪽 요약 카드의 콤보박스로 바꾸면 목록·성적표도 바로 바뀝니다(확정 기준 ${pct(UP['청약기준'])}). 상장 예정일은 KIND 공모기업현황(주관사 제공, 청약일이 최신 공시와 같을 때만)과 청약 뒤 증권발행실적보고서에서 가져옵니다. 개인 연구용 계산 결과이며 투자 권유가 아닙니다.`;
+  document.getElementById('upSrc').innerHTML = `자료 기준 ${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))} · DART 공시와 KRX 시세(${esc(S['KRX최신거래일'] || '')}까지${krxGap ? ', 그다음 거래일 시세는 아직 제공 전' : ''}). 청약 기준은 오른쪽 요약 카드의 콤보박스로 바꾸면 목록·성적표도 바로 바뀝니다(확정 기준 ${pct(TH_CONFIRMED)}). 상장 예정일은 KIND 공모기업현황(주관사 제공, 청약일이 최신 공시와 같을 때만)과 청약 뒤 증권발행실적보고서에서 가져옵니다. 개인 연구용 계산 결과이며 투자 권유가 아닙니다.`;
   panel.hidden = false;
   document.getElementById('cardSec').hidden = !(UP['성적표'] && (UP['성적표']['종목'] || []).length);
   renderCard();
