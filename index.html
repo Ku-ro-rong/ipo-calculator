@@ -90,7 +90,7 @@ section { display: grid; gap: 14px; }
 .side ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .upside { background: var(--up-soft); } .downside { background: var(--down-soft); }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
-.fact { display: grid; gap: 4px; border-top: 2px solid var(--line); padding-top: 8px; font-size: .9rem; }
+.fact { display: grid; gap: 4px; align-content: start; border-top: 2px solid var(--line); padding-top: 8px; font-size: .9rem; }
 .fact .big { font-size: 1.35rem; font-weight: 700; font-family: var(--sans); }
 .crow .say { grid-column: 1 / -1; font-size: .84rem; color: var(--muted); margin-top: -2px; }
 .stepcard { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -150,7 +150,11 @@ summary { cursor: pointer; font-weight: 600; }
 tr.on td { background: var(--soft); font-weight: 600; }
 /* 목록(왼쪽): 한 줄 행 · 탭 · 날짜 묶음. 행 전체가 버튼 */
 .uplist { display: grid; gap: 2px; }
-.upgroup { font-size: .76rem; font-weight: 700; color: var(--muted); padding: 10px 4px 2px; letter-spacing: .02em; }
+.upgroup { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-top: 14px; padding: 7px 10px; border-radius: 8px; border-left: 4px solid var(--accent); background: var(--soft); font-size: .8rem; color: var(--muted); }
+.uplist > .upgroup:first-child, .uplist > .upmore:first-child > .upgroup { margin-top: 2px; }
+.upgroup .gname { font-size: .92rem; font-weight: 700; color: var(--ink); }
+.upgroup .grange { font-variant-numeric: tabular-nums; }
+.upgroup .gn { margin-left: auto; font-weight: 700; color: var(--ink); }
 .uprow { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; text-align: left;
   background: var(--panel); border: 1px solid transparent; border-radius: 10px; padding: 7px 10px; }
 .uprow:hover { border-color: var(--line); }
@@ -207,6 +211,29 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; opacity:
 .srcbox a { color: var(--accent); }
 .edited input { border-color: var(--warn); }
 .okc { color: var(--ok); } .badc { color: var(--warn); }
+/* 청약 수수료 */
+.feecard { gap: 10px; }
+.feecard .feehead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.feecard h2 { font-size: 1.05rem; }
+.brks { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.brk { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 2px 12px 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: .88rem; cursor: pointer; }
+.brk input { width: 16px; height: 16px; accent-color: var(--go); margin: 0; }
+.brk:has(input:checked) { background: var(--go-soft); border-color: color-mix(in srgb, var(--go) 40%, var(--panel)); color: var(--go); font-weight: 600; }
+.brk .muted { font-size: .76rem; font-weight: 400; }
+.feetoggle { display: inline-flex; align-items: center; margin-left: auto; min-height: 36px; }
+.feecard.compact .brks { display: none; }
+@media (max-width: 640px) {
+  .brk { min-height: 34px; padding: 1px 10px 1px 8px; font-size: .84rem; }
+}
+.gain { color: var(--go); } .loss { color: var(--skip); }  /* 손익 금액: + 초록, − 빨강 (2026-11-30 사용자) */
+.feetag { display: inline-block; font-size: .7rem; font-weight: 600; border-radius: 999px; padding: 0 7px; margin-left: 6px; background: var(--go-soft); color: var(--go); vertical-align: 1px; }
+th.n { text-align: right; }
+.feecmp { font-size: .84rem; }
+.feecmp th, .feecmp td { padding: 6px 8px; }
+@media (max-width: 480px) { .feecmp th, .feecmp td { padding: 6px 4px; } .feecmp td.n, .feecmp th.n { font-size: .8rem; } }
+.feecmp .sub { display: block; font-size: .74rem; color: var(--muted); font-weight: 400; }
+.feecmp caption { caption-side: top; text-align: left; padding: 6px 8px 0; font-size: .8rem; color: var(--muted); }
+th.on, td.on { background: var(--soft); font-weight: 600; }
 </style>
 
 <div class="wrap">
@@ -228,6 +255,11 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; opacity:
     <button type="button" id="lockCancel">취소</button>
     <span class="why" id="lockMsg">이 기기에서는 다음에 열어도 풀린 상태로 기억합니다.</span>
   </form>
+
+  <section class="panel feecard" id="feeCard" aria-labelledby="feeTitle">
+    <div class="feehead"><h2 id="feeTitle">수수료 무료 증권사</h2><span class="why" id="feeSum"></span><button type="button" class="feetoggle" id="feeToggle" aria-controls="feeBrokers" aria-expanded="true">접기</button></div>
+    <div class="brks" id="feeBrokers" role="group" aria-labelledby="feeTitle"></div>
+  </section>
 
   <div class="split">
     <aside class="panel listpane" id="upPanel" aria-labelledby="upTitle" hidden>
@@ -270,7 +302,9 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; opacity:
           <div class="ladder" id="subLadder"></div>
           <span class="tag">균등 배정과 예상 이익 (1계좌)</span>
           <dl class="kv" id="subShares"></dl>
-          <p class="why">균등 배정 = 일반 배정 물량의 절반을 청약한 계좌 수로 똑같이 나눈 것. 1주보다 적으면 추첨입니다. 계좌 수는 청약 전에는 모르므로 과거 비슷한 공모로 어림했습니다(보통 1.4배 정도 틀림). 비례 배정·수수료는 넣지 않았습니다.</p>
+          <div class="tablewrap"><table class="feecmp" id="feeCmp"></table></div>
+          <p class="why" id="feeWhy"></p>
+          <p class="why">균등 배정 = 일반 배정 물량의 절반을 청약한 계좌 수로 똑같이 나눈 것. 1주보다 적으면 추첨입니다. 계좌 수는 청약 전에는 모르므로 과거 비슷한 공모로 어림했습니다(보통 1.4배 정도 틀림). 비례 배정은 넣지 않았습니다. 수수료는 배정과 상관없이 청약 1건마다 낸다고 보고 뺍니다(배정받았을 때만 받는 증권사라면 추첨 종목의 실제 부담은 더 적습니다).</p>
         </div>
         <div style="display:grid; gap:20px; min-width:0">
           <div class="panel">
@@ -333,7 +367,7 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; opacity:
       </div>
     </div>
     <div class="tablewrap"><table id="cmaPrices" aria-label="매도가 가정별 추가 비례 손익"></table></div>
-    <p class="why">금리 비용은 실제 지출이 아니라 <b>청약 대신 CMA에 뒀다면 받을 이자</b>입니다. 수수료는 기존 설정대로 제외합니다. 배정은 단수주·청약단위·한도를 반영하지 않은 연속 근사이며, 표의 가격은 확률을 붙이지 않은 가정입니다. 실제 배정·최종 경쟁률이 달라질 수 있으므로 자동 청약 추천이나 추천 금액으로 쓰지 않습니다.</p>
+    <p class="why">금리 비용은 실제 지출이 아니라 <b>청약 대신 CMA에 뒀다면 받을 이자</b>입니다. 청약 수수료는 추가 증거금과 상관없이 1건당 같아서 여기서는 빼지 않습니다(위 ①에서 계산). 배정은 단수주·청약단위·한도를 반영하지 않은 연속 근사이며, 표의 가격은 확률을 붙이지 않은 가정입니다. 실제 배정·최종 경쟁률이 달라질 수 있으므로 자동 청약 추천이나 추천 금액으로 쓰지 않습니다.</p>
     <details><summary>계산 방법</summary><div class="why" style="display:grid; gap:6px; margin-top:10px">
       <p>추가 배정 근사 = 추가 증거금 ÷ (공모가 × 증거금률 × 비례경쟁률)</p>
       <p>CMA 기회비용 = 세후 연 수익률 ÷ 365 × (추가 증거금 × 환불까지 일수 + 추가 배정대금 × 환불 후 대금 회수까지 일수)</p>
@@ -480,4 +514,4 @@ input:disabled, select:disabled, button:disabled { cursor: not-allowed; opacity:
 </div>
 
 <script src="calc-data.js?v=254145e439"></script>
-<script src="calc.js?v=53544c0bae"></script>
+<script src="calc.js?v=f45cb6fea3"></script>
