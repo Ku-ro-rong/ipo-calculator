@@ -724,14 +724,18 @@ function upBrokers(r) {
   const lead = r['주관사'].filter(x => x['역할'] !== '인수').map(x => x['이름']), other = r['주관사'].filter(x => x['역할'] === '인수').map(x => x['이름']);
   return lead.length ? esc(lead.join('·')) + (other.length ? ` <span class="muted">+ 인수 ${esc(other.join('·'))}</span>` : '') : '<span class="muted">주관사 미확인</span>';
 }
+// 청약 기준: 위 ① 콤보박스 값. 맥미니가 저장한 판단(확정 기준 20%) 대신 저장된 손실 확률을 이 값과 비교한다.
+function curTh() { return +document.getElementById('subTh').value; }
+function thLabel(th = curTh()) { return th >= 1 ? '기준 없음(전부 청약)' : `손실 확률 ${pct(th)} 이하`; }
+function goBy(j, th = curTh()) { return !!j && j['손실확률'] != null && (th >= 1 || j['손실확률'] <= th); }
 function upCall(r) {
   const j = r['청약판단'], res = r['상장결과'];
-  if (r['단계'] === '철회') return ['skip', '철회', ''];
-  if (res) return ['skip', `시가 ${fx(res['시가배수'])}배`, j ? `사전 판단: ${j['판단'] === '청약' ? '청약' : '건너뛰기'}` : ''];
+  if (r['단계'] === '철회') return ['skip', '철회', j ? `사전 판단: ${goBy(j) ? '청약' : '건너뛰기'} · 손실 확률 ${pct(j['손실확률'])}` : ''];
+  if (res) return ['skip', `시가 ${fx(res['시가배수'])}배`, j ? `사전 판단: ${goBy(j) ? '청약' : '건너뛰기'} · 손실 확률 ${pct(j['손실확률'])}` : ''];
   if (r['제외사유']) return ['skip', '모델 대상 아님', r['제외사유']];
   const t = r['상장예측'], price = (r['상장입력'] || {})['공모가'];
   if (t && price) return ['wait', `고가 중앙 ${won(roundTick(price * t['배수']['Q50'], 'near'))}`, `보수 하단 ${won(roundTick(price * t['배수']['보수하단'], 'down'))}`];
-  if (j) return [j['판단'] === '청약' ? 'go' : 'skip', j['판단'] === '청약' ? '청약' : '건너뛰기', `손실 확률 ${pct(j['손실확률'])}`];
+  if (j) { const go = goBy(j); return [go ? 'go' : 'skip', go ? '청약' : '건너뛰기', `손실 확률 ${pct(j['손실확률'])}`]; }
   return ['wait', '판단 대기', r['단계'] === '결과 대기' ? '결과 공시 대기' : '수요예측 결과 전'];
 }
 function upRow(r) {
@@ -816,7 +820,7 @@ function upList() {
   document.getElementById('upPastN').textContent = `${old.length}건`;
   document.getElementById('upPastBox').hidden = !old.length;
   const S = UP['요약'] || {}, krxGap = ((S['원천'] || {})['오류'] || []).some(e => e['원천'] === 'KRX');
-  document.getElementById('upMeta').innerHTML = `자료 기준 <b class="num">${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))}</b> · DART 공시와 KRX 시세(${esc(S['KRX최신거래일'] || '')}까지${krxGap ? ', 그다음 거래일 시세는 아직 제공 전' : ''}) · 청약 판단은 손실 확률 ${pct(UP['청약기준'])} 이하이면 "청약". 상장 예정일은 KIND 공모기업현황(주관사 제공, 청약일이 최신 공시와 같을 때만)과 청약 뒤 증권발행실적보고서에서 가져옵니다. 개인 연구용 계산 결과이며 투자 권유가 아닙니다.`;
+  document.getElementById('upMeta').innerHTML = `자료 기준 <b class="num">${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))}</b> · DART 공시와 KRX 시세(${esc(S['KRX최신거래일'] || '')}까지${krxGap ? ', 그다음 거래일 시세는 아직 제공 전' : ''}) · 청약 판단은 <b>${esc(thLabel())}</b>이면 "청약"(아래 ① 청약 기준 콤보박스를 바꾸면 목록·성적표도 바로 바뀝니다. 확정 기준은 ${pct(UP['청약기준'])}). 상장 예정일은 KIND 공모기업현황(주관사 제공, 청약일이 최신 공시와 같을 때만)과 청약 뒤 증권발행실적보고서에서 가져옵니다. 개인 연구용 계산 결과이며 투자 권유가 아닙니다.`;
   panel.hidden = false;
   document.getElementById('cardSec').hidden = !(UP['성적표'] && (UP['성적표']['종목'] || []).length);
   renderCard();
@@ -832,6 +836,8 @@ function upAccept(next) {  // 더 새 자료만 받는다
   UP = next; upList(); return true;
 }
 upList();
+// 청약 기준을 바꾸면 목록·성적표의 사전 판단도 다시 계산한다(① 판단과 과거 성적 표는 subRender가 처리)
+document.getElementById('subTh').addEventListener('change', () => { if (UP) upList(); });
 // 게시본(GitHub Pages)은 목록을 따로 둔 upcoming.json에서 읽는다. 맥미니가 평일 08:30·18:30에 그 파일을 올린다. 저장소판(파일 하나)에는 없어서 조용히 넘어간다.
 if (location.protocol === 'https:') fetch('upcoming.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(upAccept).catch(() => {});
 
@@ -868,18 +874,23 @@ function renderCard() {
   const C = UP && UP['성적표'];
   const facts = document.getElementById('cardFacts'), note = document.getElementById('cardNote'), table = document.getElementById('cardTable');
   if (!C || !C['종목'] || !C['종목'].length) { facts.innerHTML = ''; note.textContent = '아직 상장한 종목 기록이 없습니다.'; table.innerHTML = ''; return; }
-  const S = C['요약'], j = S['청약판단'], h = S['상장일고가'];
+  const S = C['요약'], j = S['청약판단'], h = S['상장일고가'], th = curTh();
+  document.getElementById('cardTh').textContent = thLabel(th);
   const rate = (a, b) => b ? `${Math.round(a / b * 100)}%` : '—';
+  const judged = C['종목'].filter(x => x['청약판단']), lossOf = x => x['시가배수'] < 1;  // 기준을 바꾸면 세는 수도 다시
+  const goL = judged.filter(x => goBy(x['청약판단'], th)), skipL = judged.filter(x => !goBy(x['청약판단'], th));
+  const n = { 청약: goL.length, 청약중손실: goL.filter(lossOf).length, 건너뜀: skipL.length,
+    건너뛴손실: skipL.filter(lossOf).length, 건너뛴이익: skipL.filter(x => !lossOf(x)).length };
   facts.innerHTML = [
-    `<div class="fact"><span class="big">${j['청약']}번 청약 · 손실 ${j['청약중손실']}</span><span>"청약" 판단 ${j['청약']}개 중 시가가 공모가 아래였던 종목 ${j['청약중손실']}개.</span></div>`,
-    `<div class="fact"><span class="big">${j['건너뜀']}번 건너뜀</span><span>그중 실제 손실 ${j['건너뛴손실']}개를 피했고, 이익 ${j['건너뛴이익']}개를 놓쳤습니다.</span></div>`,
+    `<div class="fact"><span class="big">${n['청약']}번 청약 · 손실 ${n['청약중손실']}</span><span>"청약" 판단 ${n['청약']}개 중 시가가 공모가 아래였던 종목 ${n['청약중손실']}개.</span></div>`,
+    `<div class="fact"><span class="big">${n['건너뜀']}번 건너뜀</span><span>그중 실제 손실 ${n['건너뛴손실']}개를 피했고, 이익 ${n['건너뛴이익']}개를 놓쳤습니다.</span></div>`,
     `<div class="fact"><span class="big">${pct(j['평균손실확률'] || 0)} vs ${pct(j['실제손실비율'] || 0)}</span><span>예측한 손실 확률 평균 vs 실제 손실 비율(${j['종목수']}종목). ${j['실제손실비율'] > j['평균손실확률'] ? '실제 손실이 더 잦았습니다 — 경계선 근처면 보수적으로.' : ''}</span></div>`,
     `<div class="fact"><span class="big">${rate(h['보수하단도달'], h['종목수'])}</span><span>상장일 고가가 보수 하단 목표가에 닿은 비율(${h['보수하단도달']}/${h['종목수']}). 예측 범위(하단~상단) 안: ${rate(h['Q20_Q80안'], h['종목수'])}, 중앙 예측 오차 중앙값 ${pct(h['중앙오차중앙값'] || 0)}.</span></div>`,
   ].join('');
   note.innerHTML = `<b>기록 방식</b> · "실시간"은 청약 시작(10시)·상장(9시) 전에 실제로 저장해 둔 예측입니다. "사후 재계산"은 맥미니가 기록을 시작하기 전(2026-11-28) 종목을 <b>그 시점까지 나온 공시만</b> 써서 다시 계산한 값입니다. 지금 실시간 기록: 청약 판단 ${j['실시간']}개, 목표가 ${h['실시간']}개.`;
   const verdict = x => {
     const jj = x['청약판단']; if (!jj) return ['muted', '—'];
-    const loss = x['시가배수'] < 1, go = jj['판단'] === '청약';
+    const loss = x['시가배수'] < 1, go = goBy(jj, th);
     return go ? (loss ? ['badc', '틀림 · 손실'] : ['okc', '맞음 · 이익']) : (loss ? ['okc', '맞음 · 손실 피함'] : ['badc', '틀림 · 이익 놓침']);
   };
   // 좁은 화면에서도 판단 결과·실제 시가가 먼저 보이게 종목 바로 다음에 둔다
@@ -889,7 +900,7 @@ function renderCard() {
     return `<tr><td style="white-space:nowrap">${esc(x['회사명'])}<span class="muted num" style="display:block; font-size:.78rem">${md(x['상장일'])}</span></td>
       <td class="${cls}" style="white-space:nowrap">${word}</td>
       <td class="n ${x['시가배수'] < 1 ? 'down' : 'up'}">${fx(x['시가배수'])}배</td>
-      <td style="white-space:nowrap">${jj ? `${jj['판단'] === '청약' ? '청약' : '건너뛰기'} <span class="muted">${pct(jj['손실확률'])}</span>` : '—'}</td>
+      <td style="white-space:nowrap">${jj ? `${goBy(jj, th) ? '청약' : '건너뛰기'} <span class="muted">${pct(jj['손실확률'])}</span>` : '—'}</td>
       <td class="n">${t ? `${fx(t['Q50'])} · ${fx(t['보수하단'])}배` : '—'}</td>
       <td class="n">${fx(x['고가배수'])}배<span class="muted">${reach}</span></td>
       <td class="n">${jj && jj['예상균등주'] != null ? fx(jj['예상균등주'], 1) : '—'} → ${x['실제균등배정근사'] != null ? fx(x['실제균등배정근사'], 1) : '—'}주</td>
