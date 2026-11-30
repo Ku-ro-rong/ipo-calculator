@@ -548,24 +548,71 @@ function subRead() {
   row['공모금액'] = row['공모가'] && row['공모주식수'] ? row['공모가'] * row['공모주식수'] : null;
   return row;
 }
+function pastRuleRows(sample, rules, threshold) {
+  const thresholds = new Set(rules.map(rule => rule['규칙'] === '전부 청약' ? 1 : +rule['규칙'].match(/\d+/)[0] / 100));
+  thresholds.add(threshold);
+  const outcomes = sample.map(r => {
+    const listing = { 주관사: r.brokers.map(name => ({ 이름: name })) };
+    return { probability: r.lossProbability, net: r.grossWon - (feeFor(listing) ?? FEE_BASE) };
+  });
+  return [...thresholds].sort((a, b) => a - b).map(rate => {
+    const r = { 규칙: rate >= 1 ? '전부 청약' : `손실확률 ${Math.round(rate * 100)}% 이하만`,
+      청약: 0, 건너뜀: 0, '손실 종목': 0, '건너뛴 손실 종목': 0, '놓친 이익 종목': 0,
+      '총이익(원)': 0, '손실 합(원)': 0, '피한 손실(원)': 0, '놓친 이익(원)': 0 };
+    for (const { probability, net } of outcomes) {
+      if (rate >= 1 || probability <= rate) {
+        r['청약'] += 1;
+        r['총이익(원)'] += net;
+        if (net < 0) {
+          r['손실 종목'] += 1;
+          r['손실 합(원)'] += net;
+        }
+      } else {
+        r['건너뜀'] += 1;
+        if (net < 0) {
+          r['건너뛴 손실 종목'] += 1;
+          r['피한 손실(원)'] += net;
+        } else if (net > 0) {
+          r['놓친 이익 종목'] += 1;
+          r['놓친 이익(원)'] += net;
+        }
+      }
+    }
+    r['청약당 평균(원)'] = r['청약'] ? r['총이익(원)'] / r['청약'] : 0;
+    return r;
+  });
+}
+
 function subRules() {
-  const seg = document.getElementById('subSeg').value, block = seg === 'dev' ? SE['개발_walk_forward'] : SE['2026_처음평가'];
-  const th = +document.getElementById('subTh').value, want = th >= 1 ? '전부 청약' : `손실확률 ${Math.round(th * 100)}% 이하만`;
-  const rows = block['판단규칙'].filter(r => r['규칙'] !== '중앙 예측 시가 > 공모가');
+  const section = document.getElementById('subSeg').value === 'dev' ? '개발_walk_forward' : '2026_처음평가';
+  const block = SE[section];
+  const th = +document.getElementById('subTh').value;
+  const want = th >= 1 ? '전부 청약' : `손실확률 ${Math.round(th * 100)}% 이하만`;
+  const stored = block['판단규칙'].filter(r => r['규칙'] !== '중앙 예측 시가 > 공모가');
+  const sample = DATA.subRows?.[section];
+  const perBroker = sample?.length === block['점수']['n'];
+  const rows = perBroker ? pastRuleRows(sample, stored, th) : stored;
   const all = rows.find(r => r['규칙'] === '전부 청약');
-  const fa = FEE_BASE, net = r => r['총이익(원)'] - fa * r['청약'], share = r => net(all) > 0 ? pct(net(r) / net(all)) : '';  // 과거 종목은 증권사를 몰라 전부 기본 금액
-  const avoidOf = r => all['손실 합(원)'] - r['손실 합(원)'];  // 건너뛰어서 안 본 손실 = 전부 청약의 손실 합 − 이 규칙의 손실 합(음수)
-  const ruleName = r => r['규칙'] === '전부 청약' ? '전부 청약' : '손실 확률 ≤ ' + r['규칙'].match(/\d+/)[0] + '%';
-  document.getElementById('subRules').innerHTML = `<thead><tr><th>규칙</th><th>청약</th><th>청약했는데 손실</th><th>피한 손실</th><th>놓친 이익</th><th>총이익</th><th>전부 청약 대비</th><th>청약 1번당</th>${fa ? `<th>수수료 ${won(fa)}씩 뺀 총이익 <span class="muted">(전부 대비)</span></th>` : ''}</tr></thead><tbody>${rows.map(r =>
-    `<tr class="${r['규칙'] === want ? 'on' : ''}"><td style="white-space:nowrap">${r['규칙'] === '전부 청약' ? '전부 청약' : '손실 확률 ≤ ' + r['규칙'].match(/\d+/)[0] + '%'}</td><td class="n">${r['청약']}</td><td class="n">${r['손실 종목']}개<span class="cellsub ${Math.round(r['손실 합(원)']) ? 'loss' : 'muted'}">${signWon(r['손실 합(원)'])}</span></td><td class="n">${r['건너뛴 손실 종목']}개<span class="cellsub ${Math.round(avoidOf(r)) ? 'gain' : 'muted'}">${signWon(avoidOf(r))}</span></td><td class="n">${r['건너뜀'] - r['건너뛴 손실 종목']}개<span class="cellsub ${Math.round(r['놓친 이익(원)']) ? 'loss' : 'muted'}">${signWon(r['놓친 이익(원)'])}</span></td><td class="n">${won(r['총이익(원)'])}</td><td class="n">${pct(r['총이익(원)'] / all['총이익(원)'])}</td><td class="n">${won(r['청약당 평균(원)'])}</td>${fa ? `<td class="n">${won(net(r))} <span class="muted">${share(r)}</span></td>` : ''}</tr>`).join('')}</tbody>`;
-  const sc = block['점수'], mine = rows.find(r => r['규칙'] === want), top = rows.reduce((a, b) => net(b) > net(a) ? b : a);
-  // 표에 없는 기준(예: 35%)은 바로 아래·위 줄로 안내한다(전부 청약 줄로 대신하지 않음)
-  const ruleTh = r => r['규칙'] === '전부 청약' ? 1 : +r['규칙'].match(/\d+/)[0] / 100;
-  const lo = rows.filter(r => ruleTh(r) < th).sort((a, b) => ruleTh(b) - ruleTh(a))[0], hi = rows.filter(r => ruleTh(r) > th).sort((a, b) => ruleTh(a) - ruleTh(b))[0];
-  const desc = r => `${ruleName(r)} ${r['청약']}번 청약·손실 종목 ${r['손실 종목']}개·총이익 ${won(r['총이익(원)'])}(전부 청약의 ${pct(r['총이익(원)'] / all['총이익(원)'])})`;
-  const now = mine ? `지금 기준(${want === '전부 청약' ? '전부' : want.replace('손실확률 ', '').replace('만', '')})이면 ${mine['청약']}번 청약해 손실 종목 ${mine['손실 종목']}개, 총이익은 전부 청약했을 때의 ${pct(mine['총이익(원)'] / all['총이익(원)'])}입니다.${mine['건너뜀'] ? ` 손실 확률 때문에 건너뛴 ${mine['건너뜀']}종목 중 손실 ${mine['건너뛴 손실 종목']}개(${signWon(avoidOf(mine))})를 피했고 이익 ${mine['건너뜀'] - mine['건너뛴 손실 종목']}개(${signWon(mine['놓친 이익(원)'])})를 놓쳤습니다 — 거른 효과 ${signWon(-avoidOf(mine) - mine['놓친 이익(원)'])}.` : ''}`
-    : `지금 기준(${pct(th)} 이하)은 과거 시험 표에 줄이 없습니다(맥미니에서 다시 계산해야 생김). 바로 아래·위 기준 사이로 보세요: ${[lo, hi].filter(Boolean).map(desc).join(' / ')}.`;
-  document.getElementById('subRulesSay').innerHTML = `매번 그 이전 종목만으로 학습해 판단했습니다. ${now} 수수료가 없다고 보면 전부 청약해도 총이익은 비슷하지만 손실 종목이 ${all['손실 종목']}개로 늘어납니다.${fa ? ` 수수료를 매번 ${won(fa)}씩 내면 ${mine ? `지금 기준은 ${won(net(mine))}(전부 청약의 ${share(mine)})이 남고, ` : ''}가장 많이 남는 기준은 ${ruleName(top)}(${won(net(top))})입니다. 과거 종목은 증권사 정보가 이 화면에 없어 전부 ${won(fa)}으로 계산했습니다 — 무료 증권사가 섞이면 실제는 이 값과 수수료 0원(총이익) 사이입니다.` : ''} 표의 손실·피한 손실·놓친 이익의 개수와 금액은 수수료 전 기준입니다(마지막 열만 2,000원씩 뺌). 손실 확률 구분력(AUC) ${fx(sc['손실확률_AUC'])}.`;
+  const avoidOf = r => r['피한 손실(원)'] ?? all['손실 합(원)'] - r['손실 합(원)'];
+  const missCount = r => r['놓친 이익 종목'] ?? r['건너뜀'] - r['건너뛴 손실 종목'];
+  const withFlatFee = r => r['총이익(원)'] - FEE_BASE * r['청약'];
+  const showShare = (amount, baseline) => baseline > 0 ? pct(amount / baseline) : '—';
+  const ruleName = r => r['규칙'] === '전부 청약' ? r['규칙'] : '손실 확률 ≤ ' + r['규칙'].match(/\d+/)[0] + '%';
+  const impact = (count, amount, color) => `<td class="n">${count}개<span class="cellsub ${Math.round(amount) ? color : 'muted'}">${signWon(amount)}</span></td>`;
+  const feeHeader = perBroker ? '' : `<th>수수료 ${won(FEE_BASE)}씩 뺀 총손익 <span class="muted">(전부 대비)</span></th>`;
+  document.getElementById('subRules').innerHTML = `<thead><tr><th>규칙</th><th>청약</th><th>청약했는데 손실</th><th>피한 손실</th><th>놓친 이익</th><th>총손익${perBroker ? ' (수수료 반영)' : ''}</th><th>전부 청약 대비</th><th>청약 1번당</th>${feeHeader}</tr></thead><tbody>${rows.map(r => {
+    const flatFee = perBroker ? '' : `<td class="n">${won(withFlatFee(r))} <span class="muted">${showShare(withFlatFee(r), withFlatFee(all))}</span></td>`;
+    return `<tr class="${r['규칙'] === want ? 'on' : ''}"><td style="white-space:nowrap">${ruleName(r)}</td><td class="n">${r['청약']}</td>${impact(r['손실 종목'], r['손실 합(원)'], 'loss')}${impact(r['건너뛴 손실 종목'], avoidOf(r), 'gain')}${impact(missCount(r), r['놓친 이익(원)'], 'loss')}<td class="n">${won(r['총이익(원)'])}</td><td class="n">${showShare(r['총이익(원)'], all['총이익(원)'])}</td><td class="n">${won(r['청약당 평균(원)'])}</td>${flatFee}</tr>`;
+  }).join('')}</tbody>`;
+  const mine = rows.find(r => r['규칙'] === want);
+  const score = perBroker ? r => r['총이익(원)'] : withFlatFee;
+  const best = rows.reduce((a, b) => score(b) > score(a) ? b : a);
+  const now = mine ? `${ruleName(mine)} 기준으로 ${mine['청약']}종목에 청약했고 그중 ${mine['손실 종목']}종목이 손실이었습니다. 총손익 ${signWon(mine['총이익(원)'])}. 거른 효과 ${signWon(-avoidOf(mine) - mine['놓친 이익(원)'])}.`
+    : `지금 고른 ${pct(th)} 기준은 이 과거 집계표에 아직 없습니다.`;
+  const basis = perBroker
+    ? '맨 위 무료 증권사 체크를 반영해 종목마다 청약 1건의 수수료를 뺐습니다. 여러 증권사 중 가장 낮은 수수료를 적용하고, 증권사 미확인 건은 2,000원으로 계산합니다.'
+    : '과거 평가의 종목별 자료가 없어 기존 집계를 표시합니다. 마지막 열은 종목마다 2,000원씩 뺀 값입니다.';
+  document.getElementById('subRulesSay').textContent = `${basis} ${now} 이 구간의 총손익이 가장 높은 기준은 ${ruleName(best)}(${signWon(score(best))})였습니다. 매번 이전 종목으로 학습했습니다. 시가 기준 손실 확률 구분력(AUC) ${fx(block['점수']['손실확률_AUC'])}.`;
 }
 // CMA_QUOTE_BEGIN
 function cmaQuote(values) {
@@ -706,6 +753,9 @@ function feeCmpRender(o, price) {  // 예상 이익을 수수료 0원 · 2,000�
 function feeCardRender() {  // 맨 위 카드: 주요 증권사 + 목록에 나온 증권사, 체크 = 수수료 무료
   const box = document.getElementById('feeBrokers'), names = [...FEE_BROKERS], extra = new Set(feeFree);
   for (const r of (UP && UP['종목']) || []) for (const x of r['주관사'] || []) extra.add(brkName(x['이름']));
+  for (const rows of Object.values(DATA.subRows || {})) {
+    for (const r of rows) for (const name of r.brokers) extra.add(brkName(name));
+  }
   for (const n of [...extra].sort((a, b) => a.localeCompare(b, 'ko'))) if (!names.includes(n)) names.push(n);
   if (box.dataset.key !== names.join('|')) {  // 증권사 목록이 바뀔 때만 다시 만든다(체크 중 포커스 유지)
     box.dataset.key = names.join('|');
