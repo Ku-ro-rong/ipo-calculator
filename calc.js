@@ -1112,29 +1112,38 @@ function renderCard() {
   const goL = judged.filter(x => goBy(x['청약판단'], th)), skipL = judged.filter(x => !goBy(x['청약판단'], th));
   const n = { 청약: goL.length, 청약중손실: goL.filter(lossOf).length, 건너뜀: skipL.length,
     건너뛴손실: skipL.filter(lossOf).length, 건너뛴이익: skipL.filter(x => !lossOf(x)).length };
-  document.getElementById('cardSum').textContent = `· ${judged.length}종목 · ${esc(thLabel(th))}: 청약 ${n['청약']}(손실 ${n['청약중손실']}) · 건너뜀 ${n['건너뜀']}`;
+  // 돈으로(1계좌 균등, 시가 매도, 수수료 제외): 주식 수는 실제 배정이 있으면 실제, 없으면 사전 예상(*). 개수만 세면 2천 원 이익과 10만 원 이익이 같은 1건이 된다
+  const shOf = x => x['실제균등배정근사'] ?? (x['청약판단'] || {})['예상균등주'];
+  const wonOf = x => { const k = shOf(x); return k != null && x['공모가'] ? k * x['공모가'] * (x['시가배수'] - 1) : 0; };
+  const sumW = xs => xs.reduce((a, x) => a + wonOf(x), 0);
+  const gW = sumW(goL), allW = sumW(judged), avoidW = sumW(skipL.filter(x => wonOf(x) < 0)), missW = sumW(skipL.filter(x => wonOf(x) > 0));
+  const realN = judged.filter(x => x['실제균등배정근사'] != null).length;
+  const toneW = v => Math.round(v) === 0 ? '' : v > 0 ? 'gain' : 'loss';
+  document.getElementById('cardSum').textContent = `· ${judged.length}종목 · ${esc(thLabel(th))}: 청약 ${n['청약']}(손실 ${n['청약중손실']}) · 건너뜀 ${n['건너뜀']} · 총이익 ${signWon(gW)}`;
   // 예측한 손실 확률 평균 vs 실제 손실 비율: 지금 기준의 청약 묶음 · 건너뛴 묶음 · 전체(기준과 무관)
   const cal = xs => xs.length ? [xs.reduce((sum, x) => sum + x['청약판단']['손실확률'], 0) / xs.length, xs.filter(lossOf).length / xs.length] : null;
   const cg = cal(goL), cs = cal(skipL), ca = cal(judged) || [0, 0];
   facts.innerHTML = [
-    `<div class="fact"><span class="big">${n['청약']}번 청약 · 손실 ${n['청약중손실']}</span><span>"청약" 판단 ${n['청약']}개 중 시가가 공모가 아래였던 종목 ${n['청약중손실']}개.</span></div>`,
-    `<div class="fact"><span class="big">${n['건너뜀']}번 건너뜀</span><span>그중 실제 손실 ${n['건너뛴손실']}개를 피했고, 이익 ${n['건너뛴이익']}개를 놓쳤습니다.</span></div>`,
+    `<div class="fact"><span class="big ${toneW(gW)}">${signWon(gW)}</span><span>"청약" ${n['청약']}종목(그중 손실 ${n['청약중손실']}개)을 1계좌 균등으로 받아 시가에 팔았다면(수수료 제외). 전부 청약했다면 ${signWon(allW)}${allW > 0 ? ` — 이 기준은 그 ${pct(gW / allW)}` : ''}.</span></div>`,
+    skipL.length ? `<div class="fact"><span class="big ${toneW(-avoidW - missW)}">거른 효과 ${signWon(-avoidW - missW)}</span><span>건너뛴 ${n['건너뜀']}종목 중 손실 ${n['건너뛴손실']}개(${signWon(avoidW)})를 피했고, 이익 ${n['건너뛴이익']}개(${signWon(missW)})를 놓쳤습니다.</span></div>`
+      : `<div class="fact"><span class="big">0번 건너뜀</span><span>전부 청약 기준이라 거른 종목이 없습니다.</span></div>`,
     `<div class="fact"><span class="big">${cg ? `${pct(cg[0])} vs ${pct(cg[1])}` : '—'}</span><span>"청약" ${goL.length}종목의 예측한 손실 확률 평균 vs 실제 손실 비율${cs ? ` · "건너뛰기" ${skipL.length}종목 ${pct(cs[0])} vs ${pct(cs[1])}` : ''} · 전체 ${judged.length}종목 ${pct(ca[0])} vs ${pct(ca[1])}(기준과 무관).${goL.length && goL.length < 15 ? ` 청약 종목이 ${goL.length}개뿐이라 한 종목에도 크게 바뀝니다.` : ''}${(cg && cg[1] > cg[0]) || ca[1] > ca[0] ? ' 실제 손실이 예측보다 잦았습니다 — 경계선 근처면 보수적으로.' : ''}</span></div>`,
     `<div class="fact"><span class="big">${rate(h['보수하단도달'], h['종목수'])}</span><span>상장일 고가가 보수 하단 목표가에 닿은 비율(${h['보수하단도달']}/${h['종목수']}). 예측 범위(하단~상단) 안: ${rate(h['Q20_Q80안'], h['종목수'])}, 중앙 예측 오차 중앙값 ${pct(h['중앙오차중앙값'] || 0)}.</span></div>`,
   ].join('');
-  note.innerHTML = `<b>기록 방식</b> · "실시간"은 청약 시작(10시)·상장(9시) 전에 실제로 저장해 둔 예측입니다. "사후 재계산"은 맥미니가 기록을 시작하기 전(2026-11-28) 종목을 <b>그 시점까지 나온 공시만</b> 써서 다시 계산한 값입니다. 지금 실시간 기록: 청약 판단 ${j['실시간']}개, 목표가 ${h['실시간']}개.`;
+  note.innerHTML = `<b>기록 방식</b> · "실시간"은 청약 시작(10시)·상장(9시) 전에 실제로 저장해 둔 예측입니다. "사후 재계산"은 맥미니가 기록을 시작하기 전(2026-11-28) 종목을 <b>그 시점까지 나온 공시만</b> 써서 다시 계산한 값입니다. 지금 실시간 기록: 청약 판단 ${j['실시간']}개, 목표가 ${h['실시간']}개. <b>돈 계산</b>(총이익·거른 효과·1계좌 손익)은 시가 매도·수수료 제외이고, 균등 주식 수는 실제 배정 자료가 있는 ${realN}종목만 실제, 나머지(*)는 청약 전 예상치입니다.`;
   const verdict = x => {
     const jj = x['청약판단']; if (!jj) return ['muted', '—'];
     const loss = x['시가배수'] < 1, go = goBy(jj, th);
     return go ? (loss ? ['badc', '틀림 · 손실'] : ['okc', '맞음 · 이익']) : (loss ? ['okc', '맞음 · 손실 피함'] : ['badc', '틀림 · 이익 놓침']);
   };
   // 좁은 화면에서도 판단 결과·실제 시가가 먼저 보이게 종목 바로 다음에 둔다
-  table.innerHTML = `<thead><tr><th>종목 · 상장일</th><th>판단 결과</th><th>실제 시가</th><th>사전 판단</th><th>고가 예측(중앙·하단)</th><th>실제 고가</th><th>균등 예상→실제</th><th>기록</th></tr></thead><tbody>${C['종목'].map(x => {
+  table.innerHTML = `<thead><tr><th>종목 · 상장일</th><th>판단 결과</th><th>실제 시가</th><th>1계좌 손익</th><th>사전 판단</th><th>고가 예측(중앙·하단)</th><th>실제 고가</th><th>균등 예상→실제</th><th>기록</th></tr></thead><tbody>${C['종목'].map(x => {
     const jj = x['청약판단'], t = x['상장예측'], [cls, word] = verdict(x);
     const reach = t ? (x['고가배수'] >= t['보수하단'] ? ' ✓' : ' ✗') : '';
     return `<tr><td style="white-space:nowrap">${esc(x['회사명'])}<span class="muted num" style="display:block; font-size:.78rem">${md(x['상장일'])}</span></td>
       <td class="${cls}" style="white-space:nowrap">${word}</td>
       <td class="n ${x['시가배수'] < 1 ? 'down' : 'up'}">${fx(x['시가배수'])}배</td>
+      <td class="n ${toneW(wonOf(x))}">${shOf(x) != null ? signWon(wonOf(x)) : '—'}${x['실제균등배정근사'] == null && shOf(x) != null ? '<span class="muted">*</span>' : ''}</td>
       <td style="white-space:nowrap">${jj ? `${goBy(jj, th) ? '청약' : '건너뛰기'} <span class="muted">${pct(jj['손실확률'])}</span>` : '—'}</td>
       <td class="n">${t ? `${fx(t['Q50'])} · ${fx(t['보수하단'])}배` : '—'}</td>
       <td class="n">${fx(x['고가배수'])}배<span class="muted">${reach}</span></td>
