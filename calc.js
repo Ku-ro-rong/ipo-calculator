@@ -554,15 +554,16 @@ function subRules() {
   const rows = block['판단규칙'].filter(r => r['규칙'] !== '중앙 예측 시가 > 공모가');
   const all = rows.find(r => r['규칙'] === '전부 청약');
   const fa = FEE_BASE, net = r => r['총이익(원)'] - fa * r['청약'], share = r => net(all) > 0 ? pct(net(r) / net(all)) : '';  // 과거 종목은 증권사를 몰라 전부 기본 금액
+  const avoidOf = r => all['손실 합(원)'] - r['손실 합(원)'];  // 건너뛰어서 안 본 손실 = 전부 청약의 손실 합 − 이 규칙의 손실 합(음수)
   const ruleName = r => r['규칙'] === '전부 청약' ? '전부 청약' : '손실 확률 ≤ ' + r['규칙'].match(/\d+/)[0] + '%';
-  document.getElementById('subRules').innerHTML = `<thead><tr><th>규칙</th><th>청약</th><th>공모가 아래 시가(손실)</th><th>피한 손실 종목</th><th>총이익</th><th>전부 청약 대비</th><th>청약 1번당</th>${fa ? `<th>수수료 ${won(fa)}씩 뺀 총이익 <span class="muted">(전부 대비)</span></th>` : ''}</tr></thead><tbody>${rows.map(r =>
-    `<tr class="${r['규칙'] === want ? 'on' : ''}"><td style="white-space:nowrap">${r['규칙'] === '전부 청약' ? '전부 청약' : '손실 확률 ≤ ' + r['규칙'].match(/\d+/)[0] + '%'}</td><td class="n">${r['청약']}</td><td class="n">${r['손실 종목']}</td><td class="n">${r['건너뛴 손실 종목']}</td><td class="n">${won(r['총이익(원)'])}</td><td class="n">${pct(r['총이익(원)'] / all['총이익(원)'])}</td><td class="n">${won(r['청약당 평균(원)'])}</td>${fa ? `<td class="n">${won(net(r))} <span class="muted">${share(r)}</span></td>` : ''}</tr>`).join('')}</tbody>`;
+  document.getElementById('subRules').innerHTML = `<thead><tr><th>규칙</th><th>청약</th><th>청약했는데 손실</th><th>피한 손실</th><th>놓친 이익</th><th>총이익</th><th>전부 청약 대비</th><th>청약 1번당</th>${fa ? `<th>수수료 ${won(fa)}씩 뺀 총이익 <span class="muted">(전부 대비)</span></th>` : ''}</tr></thead><tbody>${rows.map(r =>
+    `<tr class="${r['규칙'] === want ? 'on' : ''}"><td style="white-space:nowrap">${r['규칙'] === '전부 청약' ? '전부 청약' : '손실 확률 ≤ ' + r['규칙'].match(/\d+/)[0] + '%'}</td><td class="n">${r['청약']}</td><td class="n">${r['손실 종목']}개<span class="cellsub ${Math.round(r['손실 합(원)']) ? 'loss' : 'muted'}">${signWon(r['손실 합(원)'])}</span></td><td class="n">${r['건너뛴 손실 종목']}개<span class="cellsub ${Math.round(avoidOf(r)) ? 'gain' : 'muted'}">${signWon(avoidOf(r))}</span></td><td class="n">${r['건너뜀'] - r['건너뛴 손실 종목']}개<span class="cellsub ${Math.round(r['놓친 이익(원)']) ? 'loss' : 'muted'}">${signWon(r['놓친 이익(원)'])}</span></td><td class="n">${won(r['총이익(원)'])}</td><td class="n">${pct(r['총이익(원)'] / all['총이익(원)'])}</td><td class="n">${won(r['청약당 평균(원)'])}</td>${fa ? `<td class="n">${won(net(r))} <span class="muted">${share(r)}</span></td>` : ''}</tr>`).join('')}</tbody>`;
   const sc = block['점수'], mine = rows.find(r => r['규칙'] === want), top = rows.reduce((a, b) => net(b) > net(a) ? b : a);
   // 표에 없는 기준(예: 35%)은 바로 아래·위 줄로 안내한다(전부 청약 줄로 대신하지 않음)
   const ruleTh = r => r['규칙'] === '전부 청약' ? 1 : +r['규칙'].match(/\d+/)[0] / 100;
   const lo = rows.filter(r => ruleTh(r) < th).sort((a, b) => ruleTh(b) - ruleTh(a))[0], hi = rows.filter(r => ruleTh(r) > th).sort((a, b) => ruleTh(a) - ruleTh(b))[0];
   const desc = r => `${ruleName(r)} ${r['청약']}번 청약·손실 종목 ${r['손실 종목']}개·총이익 ${won(r['총이익(원)'])}(전부 청약의 ${pct(r['총이익(원)'] / all['총이익(원)'])})`;
-  const now = mine ? `지금 기준(${want === '전부 청약' ? '전부' : want.replace('손실확률 ', '').replace('만', '')})이면 ${mine['청약']}번 청약해 손실 종목 ${mine['손실 종목']}개, 총이익은 전부 청약했을 때의 ${pct(mine['총이익(원)'] / all['총이익(원)'])}입니다.`
+  const now = mine ? `지금 기준(${want === '전부 청약' ? '전부' : want.replace('손실확률 ', '').replace('만', '')})이면 ${mine['청약']}번 청약해 손실 종목 ${mine['손실 종목']}개, 총이익은 전부 청약했을 때의 ${pct(mine['총이익(원)'] / all['총이익(원)'])}입니다.${mine['건너뜀'] ? ` 손실 확률 때문에 건너뛴 ${mine['건너뜀']}종목 중 손실 ${mine['건너뛴 손실 종목']}개(${signWon(avoidOf(mine))})를 피했고 이익 ${mine['건너뜀'] - mine['건너뛴 손실 종목']}개(${signWon(mine['놓친 이익(원)'])})를 놓쳤습니다 — 거른 효과 ${signWon(-avoidOf(mine) - mine['놓친 이익(원)'])}.` : ''}`
     : `지금 기준(${pct(th)} 이하)은 과거 시험 표에 줄이 없습니다(맥미니에서 다시 계산해야 생김). 바로 아래·위 기준 사이로 보세요: ${[lo, hi].filter(Boolean).map(desc).join(' / ')}.`;
   document.getElementById('subRulesSay').innerHTML = `매번 그 이전 종목만으로 학습해 판단했습니다. ${now} 수수료가 없다고 보면 전부 청약해도 총이익은 비슷하지만 손실 종목이 ${all['손실 종목']}개로 늘어납니다.${fa ? ` 수수료를 매번 ${won(fa)}씩 내면 ${mine ? `지금 기준은 ${won(net(mine))}(전부 청약의 ${share(mine)})이 남고, ` : ''}가장 많이 남는 기준은 ${ruleName(top)}(${won(net(top))})입니다. 과거 종목은 증권사 정보가 이 화면에 없어 전부 ${won(fa)}으로 계산했습니다 — 무료 증권사가 섞이면 실제는 이 값과 수수료 0원(총이익) 사이입니다.` : ''} 손실 확률 구분력(AUC) ${fx(sc['손실확률_AUC'])}.`;
 }
@@ -1103,7 +1104,7 @@ function extraHtml(r) {
 function renderCard() {
   const C = UP && UP['성적표'];
   const facts = document.getElementById('cardFacts'), note = document.getElementById('cardNote'), table = document.getElementById('cardTable');
-  if (!C || !C['종목'] || !C['종목'].length) { facts.innerHTML = ''; note.textContent = '아직 상장한 종목 기록이 없습니다.'; table.innerHTML = ''; return; }
+  if (!C || !C['종목'] || !C['종목'].length) { document.getElementById('cardMiss').innerHTML = ''; facts.innerHTML = ''; note.textContent = '아직 상장한 종목 기록이 없습니다.'; table.innerHTML = ''; return; }
   const S = C['요약'], j = S['청약판단'], h = S['상장일고가'], th = curTh();
   document.getElementById('cardTh').textContent = thLabel(th);
   document.getElementById('cardSum').textContent = '';
@@ -1130,6 +1131,16 @@ function renderCard() {
     `<div class="fact"><span class="big">${cg ? `${pct(cg[0])} vs ${pct(cg[1])}` : '—'}</span><span>"청약" ${goL.length}종목의 예측한 손실 확률 평균 vs 실제 손실 비율${cs ? ` · "건너뛰기" ${skipL.length}종목 ${pct(cs[0])} vs ${pct(cs[1])}` : ''} · 전체 ${judged.length}종목 ${pct(ca[0])} vs ${pct(ca[1])}(기준과 무관).${goL.length && goL.length < 15 ? ` 청약 종목이 ${goL.length}개뿐이라 한 종목에도 크게 바뀝니다.` : ''}${(cg && cg[1] > cg[0]) || ca[1] > ca[0] ? ' 실제 손실이 예측보다 잦았습니다 — 경계선 근처면 보수적으로.' : ''}</span></div>`,
     `<div class="fact"><span class="big">${rate(h['보수하단도달'], h['종목수'])}</span><span>상장일 고가가 보수 하단 목표가에 닿은 비율(${h['보수하단도달']}/${h['종목수']}). 예측 범위(하단~상단) 안: ${rate(h['Q20_Q80안'], h['종목수'])}, 중앙 예측 오차 중앙값 ${pct(h['중앙오차중앙값'] || 0)}.</span></div>`,
   ].join('');
+  // 손실 확률 때문에 놓친 이익 · 피한 손실 · (청약했는데) 손실: 종목과 1계좌 금액, 큰 것부터
+  // 색은 판단 기준: 놓친 이익·청약했는데 손실 = 빨강(아쉬움), 피한 손실 = 초록(잘함)
+  const missItem = (x, cls) => `<li><span>${esc(x['회사명'])}</span><b class="amt ${Math.round(wonOf(x)) === 0 ? 'muted' : cls}">${signWon(wonOf(x))}${x['실제균등배정근사'] == null ? '*' : ''}</b><span class="pr" title="손실 확률">${pct(x['청약판단']['손실확률'])}</span></li>`;
+  const byAmount = xs => xs.slice().sort((a, b) => Math.abs(wonOf(b)) - Math.abs(wonOf(a)));
+  const takenLoss = goL.filter(lossOf);
+  document.getElementById('cardMiss').innerHTML = [
+    ['놓친 이익', '손실 확률이 기준보다 높아 건너뛰었는데 공모가 이상으로 시작', skipL.filter(x => !lossOf(x)), missW, 'loss'],
+    ['피한 손실', '손실 확률이 기준보다 높아 건너뛰었고 실제로 공모가 아래로 시작', skipL.filter(lossOf), avoidW, 'gain'],
+    ['청약했는데 손실', '손실 확률이 기준 이하라 청약했는데 공모가 아래로 시작', takenLoss, sumW(takenLoss), 'loss'],
+  ].map(([title, why, xs, w, cls]) => `<div class="missbox"><div class="misshead"><b>${title}</b><span>${xs.length}종목</span><b class="${Math.round(w) === 0 ? '' : cls}">${signWon(w)}</b><span class="why">${why} · 오른쪽 % = 손실 확률 · 색: 초록 = 잘한 판단, 빨강 = 아쉬운 판단</span></div>${xs.length ? `<ul>${byAmount(xs).map(x => missItem(x, cls)).join('')}</ul>` : '<p class="muted">없음</p>'}</div>`).join('');
   note.innerHTML = `<b>기록 방식</b> · "실시간"은 청약 시작(10시)·상장(9시) 전에 실제로 저장해 둔 예측입니다. "사후 재계산"은 맥미니가 기록을 시작하기 전(2026-11-28) 종목을 <b>그 시점까지 나온 공시만</b> 써서 다시 계산한 값입니다. 지금 실시간 기록: 청약 판단 ${j['실시간']}개, 목표가 ${h['실시간']}개. <b>돈 계산</b>(총이익·거른 효과·1계좌 손익)은 시가 매도·수수료 제외이고, 균등 주식 수는 실제 배정 자료가 있는 ${realN}종목만 실제, 나머지(*)는 청약 전 예상치입니다.`;
   const verdict = x => {
     const jj = x['청약판단']; if (!jj) return ['muted', '—'];
