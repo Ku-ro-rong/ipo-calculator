@@ -9,6 +9,7 @@
 <style>
 /* Layout: 호가창 같은 2단 — 왼쪽 입력, 오른쪽 결과(가격 사다리). 아래로 근거·사전·실험 기록. 상승=빨강, 하락=파랑(국내 시세 관례). */
 :root {
+  --go: #17602f; --go-soft: #e2f3e5; --skip: #9a2a22; --skip-soft: #fce7e4;
   --bg: #f6f7f9; --panel: #ffffff; --ink: #141a24; --muted: #5b6575; --line: #dde2ea; --soft: #eef1f5;
   --up: #d1243a; --up-soft: #fbe7ea; --down: #1f5fd1; --down-soft: #e6eefc; --accent: #0f3d63; --ok: #1d7a4c; --warn: #a86400;
   --sans: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
@@ -16,13 +17,15 @@
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0f1319; --panel: #171c24; --ink: #e8ecf2; --muted: #9aa5b5; --line: #2a313d; --soft: #1f2530;
-  --up: #ff5c6c; --up-soft: #3a1c22; --down: #6ea2ff; --down-soft: #18253d; --accent: #8cc3f2; --ok: #4cc38a; --warn: #e0a43c; color-scheme: dark } }
+  --up: #ff5c6c; --up-soft: #3a1c22; --down: #6ea2ff; --down-soft: #18253d; --accent: #8cc3f2; --ok: #4cc38a; --warn: #e0a43c;
+  --go: #74d391; --go-soft: #16301f; --skip: #ff8f85; --skip-soft: #3a1d1b; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #0f1319; --panel: #171c24; --ink: #e8ecf2; --muted: #9aa5b5; --line: #2a313d; --soft: #1f2530;
-  --up: #ff5c6c; --up-soft: #3a1c22; --down: #6ea2ff; --down-soft: #18253d; --accent: #8cc3f2; --ok: #4cc38a; --warn: #e0a43c; color-scheme: dark }
+  --up: #ff5c6c; --up-soft: #3a1c22; --down: #6ea2ff; --down-soft: #18253d; --accent: #8cc3f2; --ok: #4cc38a; --warn: #e0a43c;
+  --go: #74d391; --go-soft: #16301f; --skip: #ff8f85; --skip-soft: #3a1d1b; color-scheme: dark }
 body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.6;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 56px; }
-.wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 28px; }
+.wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 24px; }
 h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.3; }
 h1 { font-size: 1.6rem; font-weight: 700; }
 h2 { font-size: 1.2rem; font-weight: 700; }
@@ -138,24 +141,67 @@ summary { cursor: pointer; font-weight: 600; }
 .pane[hidden] { display: none; }
 [hidden] { display: none !important; }  /* .panel 등의 display:grid가 hidden 속성을 덮지 않게 */
 .verdict { display: grid; gap: 6px; border-radius: 8px; padding: 14px 16px; }
-.verdict.go { background: color-mix(in srgb, var(--ok) 14%, var(--panel)); }
-.verdict.skip { background: var(--soft); }
+.verdict.go { background: var(--go-soft); color: var(--go); }
+.verdict.skip { background: var(--skip-soft); color: var(--skip); }
+.verdict.hold { background: var(--soft); }
 .verdict .head { font-size: 1.5rem; font-weight: 700; }
-.verdict.go .head { color: var(--ok); }
 .verdict .big { font-family: var(--mono); font-size: 1.15rem; font-weight: 600; }
 .seg-ctl label { font-size: .88rem; color: var(--muted); }
 tr.on td { background: var(--soft); font-weight: 600; }
-/* 상장 예정 목록: 행 전체가 버튼. 좁은 화면에서는 두 줄로 접힌다 */
-.uplist { display: grid; gap: 8px; }
-.uprow { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(112px, auto); gap: 2px 16px; align-items: center;
-  text-align: left; background: var(--panel); padding: 10px 14px; border-radius: 8px; width: 100%; }
-.uprow[aria-current="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
-.uprow .nm { font-weight: 700; } .uprow .sm { font-size: .8rem; color: var(--muted); display: block; }
-.uprow .call { text-align: right; font-weight: 600; white-space: nowrap; }
-.call.go { color: var(--ok); } .call.skip, .call.wait { color: var(--muted); }
-.stage { display: inline-block; font-size: .72rem; font-weight: 600; border-radius: 999px; padding: 0 7px; margin-left: 6px; background: var(--soft); color: var(--muted); vertical-align: 1px; }
-.stage.now { background: color-mix(in srgb, var(--ok) 16%, var(--panel)); color: var(--ok); }
-@media (max-width: 700px) { .uprow { grid-template-columns: minmax(0, 1fr) auto; } .uprow .c2, .uprow .c3 { grid-column: 1 / -1; } .uprow .call { grid-row: 1; grid-column: 2; } }
+/* 목록(왼쪽): 한 줄 행 · 탭 · 날짜 묶음. 행 전체가 버튼 */
+.uplist { display: grid; gap: 2px; }
+.upgroup { font-size: .76rem; font-weight: 700; color: var(--muted); padding: 10px 4px 2px; letter-spacing: .02em; }
+.uprow { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; text-align: left;
+  background: var(--panel); border: 1px solid transparent; border-radius: 10px; padding: 7px 10px; }
+.uprow:hover { border-color: var(--line); }
+.uprow[aria-current="true"] { background: color-mix(in srgb, var(--accent) 9%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 35%, var(--panel)); }
+.uprow .info { display: grid; gap: 1px; min-width: 0; }
+.uprow .nm { font-weight: 700; } .uprow .sm { font-size: .78rem; color: var(--muted); display: block; font-variant-numeric: tabular-nums; }
+.call { min-width: 84px; flex: none; text-align: right; font-weight: 600; font-size: .86rem; border-radius: 8px; padding: 5px 10px; white-space: nowrap; }
+.call .sm { display: block; font-weight: 400; font-size: .72rem; }
+.call.go { background: var(--go-soft); color: var(--go); } .call.skip { background: var(--skip-soft); color: var(--skip); } .call.wait { background: var(--soft); color: var(--muted); }
+.stage { display: inline-block; font-size: .7rem; font-weight: 600; border-radius: 999px; padding: 0 7px; margin-left: 6px; background: var(--soft); color: var(--muted); vertical-align: 1px; }
+.stage.now { background: var(--go-soft); color: var(--go); }
+.uptabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.uptabs button { font-weight: 600; padding: 8px 12px; min-height: 40px; background: var(--panel); }
+.uptabs button[aria-selected="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+/* 넓은 화면: 목록 왼쪽(따라 내려옴), 계산 결과 오른쪽 */
+.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.mainpane { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+@media (min-width: 1000px) { .split { grid-template-columns: 400px minmax(0, 1fr); }
+  .listpane { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; } }
+.grid2r { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1240px) { .grid2r { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.fold > summary { padding: 4px 0; }
+.fold > .panel, .fold > form { border: 0; padding: 0; background: transparent; }
+details.plain { border: 0; padding: 0; background: transparent; }
+details.plain > summary { font-size: .82rem; color: var(--muted); font-weight: 600; }
+/* 요약 카드 */
+.sumcard .sumhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.sumcard .sumverd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-radius: 10px; padding: 14px 16px; }
+.sumcard .sumverd .head { font-size: 1.6rem; font-weight: 700; line-height: 1.25; }
+.sumcard .sumverd select { font: inherit; padding: 8px 10px; min-height: 40px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 8px; background: var(--panel); color: var(--ink); }
+.sumcard .sumverd label { display: block; font-size: .78rem; margin-bottom: 4px; }
+.sumkeys { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.upmore > summary { list-style: none; cursor: pointer; }
+.upmore > summary::-webkit-details-marker { display: none; }
+.upmore > summary .more { font-weight: 600; color: var(--accent); margin-left: 6px; }
+.upmore[open] > summary .more { display: none; }
+.upmore > .uplist { margin-top: 2px; }
+.sumkey { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 1px; }
+.sumkey .k { font-size: .78rem; color: var(--muted); } .sumkey .v { font-family: var(--mono); font-size: 1.3rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sumkey .s { font-size: .76rem; color: var(--muted); }
+.sumact { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: .92rem; }
+.pill { display: inline-block; border-radius: 999px; padding: 1px 10px; font-weight: 600; font-size: .82rem; }
+.pill.go { background: var(--go-soft); color: var(--go); } .pill.skip { background: var(--skip-soft); color: var(--skip); }
+/* 수정 잠금 */
+.tophead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.lockbtn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--panel); font-weight: 600; }
+.lockbtn[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.lockbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.lockbar input { font: inherit; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); width: 220px; max-width: 100%; }
+.lockbar button { min-height: 40px; }
+input:disabled, select:disabled, button:disabled { cursor: not-allowed; opacity: .6; }
 .srcbox { display: grid; gap: 8px; }
 .srcbox ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: .86rem; }
 .srcbox a { color: var(--accent); }
@@ -164,78 +210,109 @@ tr.on td { background: var(--soft); font-weight: 600; }
 </style>
 
 <div class="wrap">
-  <header style="display:grid; gap:10px">
-    <span class="tag">IPO 모델 · 공개된 정보만 사용 · 만든 사람 Kuro</span>
-    <h1>공모주 계산기</h1>
-    <p class="lede">목록에서 종목을 누르면 공시 숫자가 채워지고, <b>청약할지</b>(수요예측 결과가 나온 뒤)와 <b>상장일에 얼마까지 갈지</b>(청약 결과가 나온 뒤)가 한 화면에 나옵니다. 숫자를 직접 넣어도 됩니다.</p>
-  </header>
-
-  <section class="panel" id="upPanel" aria-labelledby="upTitle" hidden>
+  <header class="tophead">
     <div style="display:grid; gap:6px">
-      <span class="tag">다가오는 공모주 · 공시로 매일 갱신</span>
-      <h2 id="upTitle">종목을 누르면 아래 계산기에 숫자가 들어갑니다</h2>
-      <p class="why" id="upMeta"></p>
+      <span class="tag">IPO 모델 · 공개된 정보만 사용 · 만든 사람 Kuro</span>
+      <h1>공모주 계산기</h1>
+      <p class="lede">목록에서 종목을 고르면 <b>청약할지</b>와 <b>상장일에 얼마까지 갈지</b>가 바로 나옵니다.</p>
     </div>
-    <div class="uplist" id="upList"></div>
-    <details id="upPastBox"><summary>최근 상장·철회 <span class="muted" id="upPastN"></span></summary><div class="uplist" id="upPast" style="margin-top:10px"></div></details>
-  </section>
+    <button type="button" class="lockbtn" id="lockBtn" aria-pressed="false" hidden>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path id="lockShackle" d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+      <span id="lockLabel">보기 전용 · 잠금 풀기</span>
+    </button>
+  </header>
+  <form class="panel lockbar" id="lockBar" hidden autocomplete="off">
+    <label for="lockPw" style="font-weight:600">수정 비밀번호</label>
+    <input id="lockPw" type="password" autocomplete="current-password">
+    <button type="submit" id="lockGo">잠금 풀기</button>
+    <button type="button" id="lockCancel">취소</button>
+    <span class="why" id="lockMsg">이 기기에서는 다음에 열어도 풀린 상태로 기억합니다.</span>
+  </form>
 
-  <section style="display:grid; gap:8px" id="calcTop">
-    <span class="tag">계산기 · 청약 판단 <span id="subVer"></span> · 상장일 가격 <span id="ver"></span></span>
-    <h2>청약할까? 상장일엔 얼마까지 갈까?</h2>
-    <p class="lede">청약 판단은 공모 조건과 수요예측 결과로, 상장일 목표가는 청약 결과(일반청약 경쟁률·유통가능 비율)까지 <span id="nfeat"></span>개 숫자로 계산합니다. 아직 없는 숫자가 있으면 그 결과만 보류합니다. 둘 다 <b>상장일 시가·고가</b> 기준입니다.</p>
-  </section>
-  <div class="panel srcbox" id="srcBox" hidden aria-live="polite"></div>
-  <div class="grid2">
-    <div style="display:grid; gap:20px; min-width:0">
-      <form class="panel" id="form" autocomplete="off">
-        <div style="display:grid; gap:8px">
-          <span class="tag">입력</span>
+  <div class="split">
+    <aside class="panel listpane" id="upPanel" aria-labelledby="upTitle" hidden>
+      <div style="display:grid; gap:4px">
+        <h2 id="upTitle">공모주 목록</h2>
+        <p class="why" id="upMeta"></p>
+      </div>
+      <div class="uptabs" role="tablist" aria-label="목록 구분">
+        <button type="button" role="tab" id="upTabLive" aria-selected="true" aria-controls="upList">진행 중 <span id="upLiveN"></span></button>
+        <button type="button" role="tab" id="upTabPast" aria-selected="false" aria-controls="upPast">최근 상장·철회 <span id="upPastN"></span></button>
+      </div>
+      <div class="uplist" id="upList" role="tabpanel" aria-labelledby="upTabLive"></div>
+      <div class="uplist" id="upPast" role="tabpanel" aria-labelledby="upTabPast" hidden></div>
+      <details class="plain"><summary>자료 출처와 기준</summary><p class="why" id="upSrc" style="margin-top:6px"></p></details>
+    </aside>
+
+    <div class="mainpane" id="calcCol">
+
+      <section class="panel sumcard" id="sumCard" aria-labelledby="sumTitle">
+        <div class="sumhead"><h2 id="sumTitle">예시 종목 (중간)</h2><span class="why" id="sumSub">목록에서 종목을 고르면 그 종목으로 바뀝니다.</span></div>
+        <div class="sumverd verdict hold" id="sumVerd">
+          <div style="display:grid; gap:2px">
+            <span style="font-size:.82rem; font-weight:600">① 청약할까?</span>
+            <span class="head" id="sumHead">—</span>
+            <span id="sumLoss"></span>
+          </div>
+          <div><label for="subTh">청약 기준 (손실 확률)</label>
+            <select id="subTh"><option value="0.1">10% 이하</option><option value="0.15">15% 이하</option><option value="0.2" selected>20% 이하 (확정 기준)</option><option value="0.25">25% 이하</option><option value="0.3">30% 이하</option><option value="1">상관없이 전부</option></select></div>
+        </div>
+        <div class="sumkeys" id="sumKeys"></div>
+        <div class="sumact" id="sumAct" hidden></div>
+      </section>
+
+      <div class="panel srcbox" id="srcBox" hidden aria-live="polite"></div>
+      <div class="grid2r">
+        <div class="panel">
+          <span class="tag">① 청약 판단 자세히 · 상장일 시가 예상</span>
+          <div class="verdict" id="subVerdict" hidden></div>
+          <p class="why" id="subCalib"></p>
+          <div class="ladder" id="subLadder"></div>
+          <span class="tag">균등 배정과 예상 이익 (1계좌)</span>
+          <dl class="kv" id="subShares"></dl>
+          <p class="why">균등 배정 = 일반 배정 물량의 절반을 청약한 계좌 수로 똑같이 나눈 것. 1주보다 적으면 추첨입니다. 계좌 수는 청약 전에는 모르므로 과거 비슷한 공모로 어림했습니다(보통 1.4배 정도 틀림). 비례 배정·수수료는 넣지 않았습니다.</p>
+        </div>
+        <div style="display:grid; gap:20px; min-width:0">
+          <div class="panel">
+            <span class="tag">② 상장일 고가 목표가</span>
+            <div class="ladder" id="ladder"></div>
+            <p class="why" id="tickNote"></p>
+            <div class="warnbox" id="capWarn" hidden>중앙 목표가가 4배 상한에 가깝습니다. 2026년 검증에서 이런 종목은 실제로 크게 올라도 보수 하단에 못 미친 경우가 있었습니다(7개 중 4개). 지정가는 한 단계 더 낮게 보는 것이 안전합니다.</div>
+            <div class="warnbox" id="sellNote"></div>
+          </div>
+          <div class="panel">
+            <span class="tag">상장일 고가 도달 확률</span>
+            <div class="probs" id="probs"></div>
+            <p class="why">각 배수 이상을 상장일 장중에 한 번이라도 찍을 확률입니다. 높은 배수일수록 확률이 낮거나 같게 맞춥니다. 4.0배는 정확히 공모가의 4배(따따블, 가격제한 상단)입니다.</p>
+            <div class="warnbox" id="reachWarn"></div>
+          </div>
+        </div>
+      </div>
+
+      <section style="display:grid; gap:6px" id="calcTop">
+        <span class="tag">계산기 · 청약 판단 <span id="subVer"></span> · 상장일 가격 <span id="ver"></span></span>
+        <p class="lede">청약 판단은 공모 조건과 수요예측 결과로, 상장일 목표가는 청약 결과까지 <span id="nfeat"></span>개 숫자로 계산합니다. 없는 숫자가 있으면 그 결과만 보류합니다. 둘 다 <b>상장일 시가·고가</b> 기준입니다.</p>
+      </section>
+      <details class="fold" id="inBox">
+        <summary>입력 숫자 · 예시 불러오기 · 직접 넣기</summary>
+        <form id="form" autocomplete="off" style="display:grid; gap:10px">
           <div class="presets" role="group" aria-label="예시 불러오기">
             <button type="button" data-preset="mid" aria-pressed="true">중간 종목</button>
             <button type="button" data-preset="strong" aria-pressed="false">수요 강한 예시</button>
             <button type="button" data-preset="weak" aria-pressed="false">수요 약한 예시</button>
           </div>
+          <div id="fields"></div>
+        </form>
+        <div style="display:grid; gap:8px; margin-top:14px">
+          <span class="tag">내가 정한 가격 구간의 확률</span>
+          <div class="rangebox"><input id="rLo" type="number" inputmode="decimal" step="50" aria-label="구간 하한(원)"><span class="muted">원 ~</span><input id="rHi" type="number" inputmode="decimal" step="50" aria-label="구간 상한(원)"></div>
+          <p class="rangeout" id="rangeOut"></p>
+          <p class="why">상장일 고가가 이 구간(하한 이상, 상한 미만)에서 끝날 확률입니다. 상한을 비우면 "하한 이상"입니다. 기준점 사이(예: 2.2배)는 앞뒤 기준점 확률을 직선으로 이어 어림합니다.</p>
         </div>
-        <div id="fields"></div>
-      </form>
-      <div class="panel">
-        <span class="tag">내가 정한 가격 구간의 확률</span>
-        <div class="rangebox"><input id="rLo" type="number" inputmode="decimal" step="50" aria-label="구간 하한(원)"><span class="muted">원 ~</span><input id="rHi" type="number" inputmode="decimal" step="50" aria-label="구간 상한(원)"></div>
-        <p class="rangeout" id="rangeOut"></p>
-        <p class="why">상장일 고가가 이 구간(하한 이상, 상한 미만)에서 끝날 확률입니다. 상한을 비우면 "하한 이상"입니다. 기준점 사이(예: 2.2배)는 앞뒤 기준점 확률을 직선으로 이어 어림합니다.</p>
-      </div>
-    </div>
-    <div style="display:grid; gap:20px; min-width:0">
-      <div class="panel">
-        <span class="tag">① 청약할까? · 손실 확률 기준</span>
-        <div class="verdict" id="subVerdict"></div>
-        <div class="seg-ctl"><label for="subTh">청약 기준: 손실 확률이</label>
-          <select id="subTh"><option value="0.1">10% 이하</option><option value="0.15">15% 이하</option><option value="0.2" selected>20% 이하 (확정 기준)</option><option value="0.25">25% 이하</option><option value="0.3">30% 이하</option><option value="1">상관없이 전부</option></select>
-          <span class="muted" style="font-size:.85rem">이면 청약</span></div>
-        <p class="why" id="subCalib"></p>
-        <span class="tag">상장일 시가 예상</span>
-        <div class="ladder" id="subLadder"></div>
-        <span class="tag">균등 배정과 예상 이익 (1계좌)</span>
-        <dl class="kv" id="subShares"></dl>
-        <p class="why">균등 배정 = 일반 배정 물량의 절반을 청약한 계좌 수로 똑같이 나눈 것. 1주보다 적으면 추첨입니다. 계좌 수는 청약 전에는 모르므로 과거 비슷한 공모로 어림했습니다(보통 1.4배 정도 틀림). 비례 배정·수수료는 넣지 않았습니다.</p>
-      </div>
-      <div class="panel">
-        <span class="tag">② 상장일 고가 목표가</span>
-        <div class="ladder" id="ladder"></div>
-        <p class="why" id="tickNote"></p>
-        <div class="warnbox" id="capWarn" hidden>중앙 목표가가 4배 상한에 가깝습니다. 2026년 검증에서 이런 종목은 실제로 크게 올라도 보수 하단에 못 미친 경우가 있었습니다(7개 중 4개). 지정가는 한 단계 더 낮게 보는 것이 안전합니다.</div>
-        <div class="warnbox" id="sellNote"></div>
-      </div>
-      <div class="panel">
-        <span class="tag">상장일 고가 도달 확률</span>
-        <div class="probs" id="probs"></div>
-        <p class="why">각 배수 이상을 상장일 장중에 한 번이라도 찍을 확률입니다. 높은 배수일수록 확률이 낮거나 같게 맞춥니다. 4.0배는 정확히 공모가의 4배(따따블, 가격제한 상단)입니다.</p>
-        <div class="warnbox" id="reachWarn"></div>
-      </div>
-    </div>
-  </div>
+      </details>
 
+      <details class="fold" id="cmaBox">
+        <summary>비례로 더 넣으면? CMA 비례 검토</summary>
       <section class="panel" id="cmaPanel" aria-labelledby="cmaTitle">
     <div style="display:grid; gap:8px">
       <span class="tag">청약 마감 전 · 자기자금 비례 검토</span>
@@ -263,21 +340,20 @@ tr.on td { background: var(--soft); font-weight: 600; }
       <p>손익분기 매도가 = 공모가 + CMA 기회비용 ÷ 추가 배정 근사. 화면은 손실이 나지 않는 방향으로 호가를 올림합니다.</p>
     </div></details>
   </section>
+      </details>
 
-  <section style="display:grid; gap:14px" id="cardSec" hidden>
-    <div style="display:grid; gap:8px">
-      <span class="tag">모델 성적표 · 상장한 공모주</span>
-      <h2>사전 판단과 목표가, 실제로는 어땠나</h2>
-      <p class="lede">상장한 공모주마다 <b>청약 전 판단</b>(위 ① 청약 기준 <b id="cardTh">손실 확률 20% 이하</b>, 시가에 판다고 가정)과 <b>상장 전 목표가</b>를 실제 상장일 시가·고가와 비교합니다. 맥미니가 매일 기록을 쌓습니다.</p>
+      <details class="fold" id="cardSec" hidden>
+        <summary>모델 성적표 · 상장한 공모주 <span class="muted" id="cardSum"></span></summary>
+        <div style="display:grid; gap:14px">
+          <p class="lede">상장한 공모주마다 <b>청약 전 판단</b>(위 ① 청약 기준 <b id="cardTh">손실 확률 20% 이하</b>, 시가에 판다고 가정)과 <b>상장 전 목표가</b>를 실제 상장일 시가·고가와 비교합니다. 맥미니가 매일 기록을 쌓습니다.</p>
+          <div class="facts" id="cardFacts"></div>
+          <p class="why" id="cardNote"></p>
+          <div class="tablewrap"><table id="cardTable"></table></div>
+          <p class="why">사전 판단이 "청약"인데 시가가 공모가 아래면 틀림(손실), "건너뛰기"인데 시가가 공모가 이상이면 틀림(이익 놓침). 균등 배정은 0.5 × 일반 배정 수량 ÷ 청약 계좌 수로 어림한 1계좌 평균입니다.</p>
+        </div>
+      </details>
     </div>
-    <div class="facts" id="cardFacts"></div>
-    <p class="why" id="cardNote"></p>
-    <div class="panel">
-      <span class="tag">종목별</span>
-      <div class="tablewrap"><table id="cardTable"></table></div>
-      <p class="why">사전 판단이 "청약"인데 시가가 공모가 아래면 틀림(손실), "건너뛰기"인데 시가가 공모가 이상이면 틀림(이익 놓침). 균등 배정은 0.5 × 일반 배정 수량 ÷ 청약 계좌 수로 어림한 1계좌 평균입니다.</p>
-    </div>
-  </section>
+  </div>
 
   <section style="display:grid; gap:10px">
     <span class="tag">자세히 · 모델 설명과 검증</span>
@@ -404,4 +480,4 @@ tr.on td { background: var(--soft); font-weight: 600; }
 </div>
 
 <script src="calc-data.js?v=254145e439"></script>
-<script src="calc.js?v=f9738cbfda"></script>
+<script src="calc.js?v=53544c0bae"></script>
