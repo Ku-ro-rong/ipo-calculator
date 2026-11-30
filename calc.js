@@ -557,8 +557,14 @@ function subRules() {
   const ruleName = r => r['규칙'] === '전부 청약' ? '전부 청약' : '손실 확률 ≤ ' + r['규칙'].match(/\d+/)[0] + '%';
   document.getElementById('subRules').innerHTML = `<thead><tr><th>규칙</th><th>청약</th><th>공모가 아래 시가(손실)</th><th>피한 손실 종목</th><th>총이익</th><th>전부 청약 대비</th><th>청약 1번당</th>${fa ? `<th>수수료 ${won(fa)}씩 뺀 총이익 <span class="muted">(전부 대비)</span></th>` : ''}</tr></thead><tbody>${rows.map(r =>
     `<tr class="${r['규칙'] === want ? 'on' : ''}"><td style="white-space:nowrap">${r['규칙'] === '전부 청약' ? '전부 청약' : '손실 확률 ≤ ' + r['규칙'].match(/\d+/)[0] + '%'}</td><td class="n">${r['청약']}</td><td class="n">${r['손실 종목']}</td><td class="n">${r['건너뛴 손실 종목']}</td><td class="n">${won(r['총이익(원)'])}</td><td class="n">${pct(r['총이익(원)'] / all['총이익(원)'])}</td><td class="n">${won(r['청약당 평균(원)'])}</td>${fa ? `<td class="n">${won(net(r))} <span class="muted">${share(r)}</span></td>` : ''}</tr>`).join('')}</tbody>`;
-  const sc = block['점수'], mine = rows.find(r => r['규칙'] === want) || all, top = rows.reduce((a, b) => net(b) > net(a) ? b : a);
-  document.getElementById('subRulesSay').innerHTML = `매번 그 이전 종목만으로 학습해 판단했습니다. 지금 기준(${want === '전부 청약' ? '전부' : want.replace('손실확률 ', '').replace('만', '')})이면 ${mine['청약']}번 청약해 손실 종목 ${mine['손실 종목']}개, 총이익은 전부 청약했을 때의 ${pct(mine['총이익(원)'] / all['총이익(원)'])}입니다. 수수료가 없다고 보면 전부 청약해도 총이익은 비슷하지만 손실 종목이 ${all['손실 종목']}개로 늘어납니다.${fa ? ` 수수료를 매번 ${won(fa)}씩 내면 지금 기준은 ${won(net(mine))}(전부 청약의 ${share(mine)})이 남고, 가장 많이 남는 기준은 ${ruleName(top)}(${won(net(top))})입니다. 과거 종목은 증권사 정보가 이 화면에 없어 전부 ${won(fa)}으로 계산했습니다 — 무료 증권사가 섞이면 실제는 이 값과 수수료 0원(총이익) 사이입니다.` : ''} 손실 확률 구분력(AUC) ${fx(sc['손실확률_AUC'])}.`;
+  const sc = block['점수'], mine = rows.find(r => r['규칙'] === want), top = rows.reduce((a, b) => net(b) > net(a) ? b : a);
+  // 표에 없는 기준(예: 35%)은 바로 아래·위 줄로 안내한다(전부 청약 줄로 대신하지 않음)
+  const ruleTh = r => r['규칙'] === '전부 청약' ? 1 : +r['규칙'].match(/\d+/)[0] / 100;
+  const lo = rows.filter(r => ruleTh(r) < th).sort((a, b) => ruleTh(b) - ruleTh(a))[0], hi = rows.filter(r => ruleTh(r) > th).sort((a, b) => ruleTh(a) - ruleTh(b))[0];
+  const desc = r => `${ruleName(r)} ${r['청약']}번 청약·손실 종목 ${r['손실 종목']}개·총이익 ${won(r['총이익(원)'])}(전부 청약의 ${pct(r['총이익(원)'] / all['총이익(원)'])})`;
+  const now = mine ? `지금 기준(${want === '전부 청약' ? '전부' : want.replace('손실확률 ', '').replace('만', '')})이면 ${mine['청약']}번 청약해 손실 종목 ${mine['손실 종목']}개, 총이익은 전부 청약했을 때의 ${pct(mine['총이익(원)'] / all['총이익(원)'])}입니다.`
+    : `지금 기준(${pct(th)} 이하)은 과거 시험 표에 줄이 없습니다(맥미니에서 다시 계산해야 생김). 바로 아래·위 기준 사이로 보세요: ${[lo, hi].filter(Boolean).map(desc).join(' / ')}.`;
+  document.getElementById('subRulesSay').innerHTML = `매번 그 이전 종목만으로 학습해 판단했습니다. ${now} 수수료가 없다고 보면 전부 청약해도 총이익은 비슷하지만 손실 종목이 ${all['손실 종목']}개로 늘어납니다.${fa ? ` 수수료를 매번 ${won(fa)}씩 내면 ${mine ? `지금 기준은 ${won(net(mine))}(전부 청약의 ${share(mine)})이 남고, ` : ''}가장 많이 남는 기준은 ${ruleName(top)}(${won(net(top))})입니다. 과거 종목은 증권사 정보가 이 화면에 없어 전부 ${won(fa)}으로 계산했습니다 — 무료 증권사가 섞이면 실제는 이 값과 수수료 0원(총이익) 사이입니다.` : ''} 손실 확률 구분력(AUC) ${fx(sc['손실확률_AUC'])}.`;
 }
 // CMA_QUOTE_BEGIN
 function cmaQuote(values) {
