@@ -210,7 +210,6 @@ if (EV) {
 document.getElementById('ver2').textContent = A.model_version;
 document.getElementById('safety').textContent = '×' + A.lower_safety.toFixed(2);
 
-const LAST = { sub: null, sell: null };  // 요약 카드가 읽는 최신 계산 결과
 function render() {
   const row0 = readRow(), price0 = val('공모가') || 0;
   const blank = [PRICE, ...FIELDS].filter(f => f.key === '공모가' ? !price0 : row0[f.key] === null);
@@ -223,12 +222,10 @@ function render() {
     document.getElementById('rangeOut').textContent = '';
     document.getElementById('calc').innerHTML = '<p class="muted">입력이 모두 공개되면 계산 과정을 보여 줍니다.</p>';
     document.getElementById('capWarn').hidden = true;
-    LAST.sell = { blank: names, after };
     return;
   }
   const row = row0, out = predict(row), price = price0;
   const b = out.band;
-  LAST.sell = { b, price };
   const rungs = [
     ['상단 Q80', b.Q80, 'up', '잘 되면 여기까지. 넘을 확률 약 20%.', ''],
     ['중앙 Q50', b.Q50, 'near', '넘을 확률과 못 넘을 확률이 반반인 가격.', ''],
@@ -553,19 +550,10 @@ function subRules() {
   const th = +document.getElementById('subTh').value, want = th >= 1 ? '전부 청약' : `손실확률 ${Math.round(th * 100)}% 이하만`;
   const rows = block['판단규칙'].filter(r => r['규칙'] !== '중앙 예측 시가 > 공모가');
   const all = rows.find(r => r['규칙'] === '전부 청약');
-  const fa = FEE_BASE, net = r => r['총이익(원)'] - fa * r['청약'], share = r => net(all) > 0 ? pct(net(r) / net(all)) : '';  // 과거 종목은 증권사를 몰라 전부 기본 금액
-  const avoidOf = r => all['손실 합(원)'] - r['손실 합(원)'];  // 건너뛰어서 안 본 손실 = 전부 청약의 손실 합 − 이 규칙의 손실 합(음수)
-  const ruleName = r => r['규칙'] === '전부 청약' ? '전부 청약' : '손실 확률 ≤ ' + r['규칙'].match(/\d+/)[0] + '%';
-  document.getElementById('subRules').innerHTML = `<thead><tr><th>규칙</th><th>청약</th><th>청약했는데 손실</th><th>피한 손실</th><th>놓친 이익</th><th>총이익</th><th>전부 청약 대비</th><th>청약 1번당</th>${fa ? `<th>수수료 ${won(fa)}씩 뺀 총이익 <span class="muted">(전부 대비)</span></th>` : ''}</tr></thead><tbody>${rows.map(r =>
-    `<tr class="${r['규칙'] === want ? 'on' : ''}"><td style="white-space:nowrap">${r['규칙'] === '전부 청약' ? '전부 청약' : '손실 확률 ≤ ' + r['규칙'].match(/\d+/)[0] + '%'}</td><td class="n">${r['청약']}</td><td class="n">${r['손실 종목']}개<span class="cellsub ${Math.round(r['손실 합(원)']) ? 'loss' : 'muted'}">${signWon(r['손실 합(원)'])}</span></td><td class="n">${r['건너뛴 손실 종목']}개<span class="cellsub ${Math.round(avoidOf(r)) ? 'gain' : 'muted'}">${signWon(avoidOf(r))}</span></td><td class="n">${r['건너뜀'] - r['건너뛴 손실 종목']}개<span class="cellsub ${Math.round(r['놓친 이익(원)']) ? 'loss' : 'muted'}">${signWon(r['놓친 이익(원)'])}</span></td><td class="n">${won(r['총이익(원)'])}</td><td class="n">${pct(r['총이익(원)'] / all['총이익(원)'])}</td><td class="n">${won(r['청약당 평균(원)'])}</td>${fa ? `<td class="n">${won(net(r))} <span class="muted">${share(r)}</span></td>` : ''}</tr>`).join('')}</tbody>`;
-  const sc = block['점수'], mine = rows.find(r => r['규칙'] === want), top = rows.reduce((a, b) => net(b) > net(a) ? b : a);
-  // 표에 없는 기준(예: 35%)은 바로 아래·위 줄로 안내한다(전부 청약 줄로 대신하지 않음)
-  const ruleTh = r => r['규칙'] === '전부 청약' ? 1 : +r['규칙'].match(/\d+/)[0] / 100;
-  const lo = rows.filter(r => ruleTh(r) < th).sort((a, b) => ruleTh(b) - ruleTh(a))[0], hi = rows.filter(r => ruleTh(r) > th).sort((a, b) => ruleTh(a) - ruleTh(b))[0];
-  const desc = r => `${ruleName(r)} ${r['청약']}번 청약·손실 종목 ${r['손실 종목']}개·총이익 ${won(r['총이익(원)'])}(전부 청약의 ${pct(r['총이익(원)'] / all['총이익(원)'])})`;
-  const now = mine ? `지금 기준(${want === '전부 청약' ? '전부' : want.replace('손실확률 ', '').replace('만', '')})이면 ${mine['청약']}번 청약해 손실 종목 ${mine['손실 종목']}개, 총이익은 전부 청약했을 때의 ${pct(mine['총이익(원)'] / all['총이익(원)'])}입니다.${mine['건너뜀'] ? ` 손실 확률 때문에 건너뛴 ${mine['건너뜀']}종목 중 손실 ${mine['건너뛴 손실 종목']}개(${signWon(avoidOf(mine))})를 피했고 이익 ${mine['건너뜀'] - mine['건너뛴 손실 종목']}개(${signWon(mine['놓친 이익(원)'])})를 놓쳤습니다 — 거른 효과 ${signWon(-avoidOf(mine) - mine['놓친 이익(원)'])}.` : ''}`
-    : `지금 기준(${pct(th)} 이하)은 과거 시험 표에 줄이 없습니다(맥미니에서 다시 계산해야 생김). 바로 아래·위 기준 사이로 보세요: ${[lo, hi].filter(Boolean).map(desc).join(' / ')}.`;
-  document.getElementById('subRulesSay').innerHTML = `매번 그 이전 종목만으로 학습해 판단했습니다. ${now} 수수료가 없다고 보면 전부 청약해도 총이익은 비슷하지만 손실 종목이 ${all['손실 종목']}개로 늘어납니다.${fa ? ` 수수료를 매번 ${won(fa)}씩 내면 ${mine ? `지금 기준은 ${won(net(mine))}(전부 청약의 ${share(mine)})이 남고, ` : ''}가장 많이 남는 기준은 ${ruleName(top)}(${won(net(top))})입니다. 과거 종목은 증권사 정보가 이 화면에 없어 전부 ${won(fa)}으로 계산했습니다 — 무료 증권사가 섞이면 실제는 이 값과 수수료 0원(총이익) 사이입니다.` : ''} 표의 손실·피한 손실·놓친 이익의 개수와 금액은 수수료 전 기준입니다(마지막 열만 2,000원씩 뺌). 손실 확률 구분력(AUC) ${fx(sc['손실확률_AUC'])}.`;
+  document.getElementById('subRules').innerHTML = `<thead><tr><th>규칙</th><th>청약</th><th>공모가 아래 시가(손실)</th><th>피한 손실 종목</th><th>총이익</th><th>전부 청약 대비</th><th>청약 1번당</th></tr></thead><tbody>${rows.map(r =>
+    `<tr class="${r['규칙'] === want ? 'on' : ''}"><td style="white-space:nowrap">${r['규칙'] === '전부 청약' ? '전부 청약' : '손실 확률 ≤ ' + r['규칙'].match(/\d+/)[0] + '%'}</td><td class="n">${r['청약']}</td><td class="n">${r['손실 종목']}</td><td class="n">${r['건너뛴 손실 종목']}</td><td class="n">${won(r['총이익(원)'])}</td><td class="n">${pct(r['총이익(원)'] / all['총이익(원)'])}</td><td class="n">${won(r['청약당 평균(원)'])}</td></tr>`).join('')}</tbody>`;
+  const sc = block['점수'], mine = rows.find(r => r['규칙'] === want) || all;
+  document.getElementById('subRulesSay').innerHTML = `매번 그 이전 종목만으로 학습해 판단했습니다. 지금 기준(${want === '전부 청약' ? '전부' : want.replace('손실확률 ', '').replace('만', '')})이면 ${mine['청약']}번 청약해 손실 종목 ${mine['손실 종목']}개, 총이익은 전부 청약했을 때의 ${pct(mine['총이익(원)'] / all['총이익(원)'])}입니다. 수수료가 없다고 보면 전부 청약해도 총이익은 비슷하지만 손실 종목이 ${all['손실 종목']}개로 늘어납니다. 손실 확률 구분력(AUC) ${fx(sc['손실확률_AUC'])}.`;
 }
 // CMA_QUOTE_BEGIN
 function cmaQuote(values) {
@@ -644,7 +632,7 @@ function cmaRender() {
   }
   // 좁은 화면에서도 가장 중요한 "CMA 이자 뺀 손익"이 잘리지 않게 두 번째 숫자 열에 둔다
   const show = value => Math.round(value) === 0 ? '0원' : `${value > 0 ? '+' : '−'}${won(Math.abs(Math.round(value)))}`;
-  const tone = value => Math.round(value) === 0 ? 'muted' : value > 0 ? 'gain' : 'loss';  // + 초록, − 빨강
+  const tone = value => Math.round(value) === 0 ? 'muted' : value > 0 ? 'up' : 'down';
   table.innerHTML = `<thead><tr><th>매도가 가정</th><th>매도가</th><th>CMA 이자 뺀 손익</th><th>매매손익만</th></tr></thead><tbody>${cases.map(([label, sale]) => {
     const gross = quote.shares * (sale - price), net = gross - quote.cost;
     return `<tr><td style="white-space:nowrap">${label}</td><td class="n">${won(Math.round(sale))}</td><td class="n ${tone(net)}"><b>${show(net)}</b></td><td class="n ${tone(gross)}">${show(gross)}</td></tr>`;
@@ -665,75 +653,6 @@ document.getElementById('cmaClear').addEventListener('click', () => {
   document.getElementById('cmaMode').textContent = '실제 조건을 직접 입력'; cmaRender();
 });
 
-// ---------- 청약 수수료 ----------
-// 2026-11-30 사용자 결정: 맨 위 "수수료 무료 증권사" 카드에서 체크한 증권사가 주관·인수한 종목은 0원, 나머지는 청약 1건 2,000원
-// (IBK투자증권은 1,500원). 여러 증권사가 함께 맡으면 가장 싼 곳 기준. 체크는 그 기기 브라우저에 기억한다(처음엔 아무것도 체크 안 됨).
-const FEE_BASE = 2000, FEE_BROKER = { IBK투자증권: 1500 };
-const FEE_BROKERS = ['한국투자증권', 'NH투자증권', '미래에셋증권', 'KB증권', '삼성증권', '신한투자증권', '대신증권', '키움증권', '하나증권', 'IBK투자증권', '유안타증권', '유진투자증권', '신영증권', 'BNK투자증권'];
-const BROKER_ALIAS = { 케이비증권: 'KB증권', 아이비케이투자증권: 'IBK투자증권', 엔에이치투자증권: 'NH투자증권', 신한금융투자: '신한투자증권', 비엔케이투자증권: 'BNK투자증권', 에스케이증권: 'SK증권', 유진증권: '유진투자증권' };
-const brkName = n => { const t = String(n || '').replace(/\s/g, ''); return BROKER_ALIAS[t] || t; };
-const FEE_KEY = 'ipo-fee-free-brokers';
-const feeFree = new Set();
-try { const v = JSON.parse(localStorage.getItem(FEE_KEY) || '[]'); if (Array.isArray(v)) for (const n of v) feeFree.add(brkName(n)); } catch (e) { /* 기억 없음 = 체크 없음 */ }
-const signWon = v => Math.round(v) === 0 ? '0원' : (v > 0 ? '+' : '−') + won(Math.abs(v));
-const brkShort = n => n.replace(/증권$/, '');  // 카드에서는 짧게: 한국투자 · KB · IBK투자
-const feeListed = n => FEE_BROKER[n] ?? FEE_BASE;  // 무료 체크가 없을 때 그 증권사 수수료
-function feeOpts(r) { return ((r && r['주관사']) || []).map(x => brkName(x['이름'])).filter((n, i, a) => a.indexOf(n) === i).map(n => ({ name: n, role: ((r['주관사'].find(x => brkName(x['이름']) === n)) || {})['역할'], pay: feeFree.has(n) ? 0 : feeListed(n) })).sort((a, b) => a.pay - b.pay); }
-function feeFor(r) { const o = feeOpts(r); return o.length ? o[0].pay : null; }
-function feeNow() {  // 지금 보는 종목: pay = 실제 계산 금액, paid = 무료 체크가 없었다면
-  const r = loaded && loaded.r, opts = feeOpts(r), best = opts[0] || null;
-  return { pay: best ? best.pay : FEE_BASE, paid: opts.length ? Math.min(...opts.map(o => feeListed(o.name))) : FEE_BASE, best, opts, r };
-}
-function feeWhyText(F) {
-  if (!F.r) return '예시 종목은 증권사가 없어 수수료 2,000원으로 계산합니다.';
-  if (!F.best) return '주관사를 확인하지 못해 수수료 2,000원으로 계산합니다.';
-  const list = F.opts.map(o => `${esc(o.name)}${o.role === '인수' ? '(인수)' : ''} ${o.pay ? won(o.pay) : '무료'}`).join(' · ');
-  return F.pay === 0 ? `이 종목 증권사: ${list}. 수수료 무료로 체크한 ${esc(F.best.name)}${F.best.role === '인수' ? '(인수 증권사라 배정 물량이 적을 수 있음)' : ''} 기준 0원으로 계산합니다.`
-    : `이 종목 증권사: ${list}. 맨 위 "수수료 무료 증권사"에서 체크하면 0원으로 바뀝니다.`;
-}
-function feeCmpRender(o, price) {  // 예상 이익을 수수료 0원 · 2,000원(IBK 종목은 1,500원도)으로 나란히
-  const t = document.getElementById('feeCmp'), F = feeNow();
-  document.getElementById('feeWhy').innerHTML = feeWhyText(F);
-  if (!o || !price) { t.innerHTML = ''; t.parentElement.hidden = true; return; }
-  t.parentElement.hidden = false;
-  const sh = o.shares, cols = [...new Set([0, F.paid, FEE_BASE])].sort((a, b) => a - b), on = c => c === F.pay ? ' on' : '';
-  const cell = (m, c) => { const v = sh * price * (m - 1) - c; return `<td class="n${on(c)} ${Math.round(v) === 0 ? 'muted' : v > 0 ? 'gain' : 'loss'}">${signWon(v)}</td>`; };
-  const be = c => { const m = 1 + c / (sh * price); return m > 4 ? '<span class="down">4배 넘어야</span>' : `${won(roundTick(price * m, 'up'))}<span class="sub">${fx(m)}배</span>`; };
-  t.innerHTML = `<caption>1계좌 예상 이익 · 시가에 팔 때 · 수수료별</caption><thead><tr><th>수수료</th>${cols.map(c => `<th class="n${on(c)}">${c ? won(c) : '0원'}${c === F.pay ? `<span class="sub">${F.r ? '이 종목' : '지금'}</span>` : ''}</th>`).join('')}</tr></thead><tbody>
-    ${[['중앙', o.Q50], ['나쁘면', o.Q20], ['좋으면', o.Q80]].map(([n, m]) => `<tr><td>${n}<span class="sub">시가 ${fx(m)}배</span></td>${cols.map(c => cell(m, c)).join('')}</tr>`).join('')}
-    <tr><td>본전 시가<span class="sub">수수료 포함</span></td>${cols.map(c => `<td class="n${on(c)}">${be(c)}</td>`).join('')}</tr></tbody>`;
-}
-function feeCardRender() {  // 맨 위 카드: 주요 증권사 + 목록에 나온 증권사, 체크 = 수수료 무료
-  const box = document.getElementById('feeBrokers'), names = [...FEE_BROKERS], extra = new Set(feeFree);
-  for (const r of (UP && UP['종목']) || []) for (const x of r['주관사'] || []) extra.add(brkName(x['이름']));
-  for (const n of [...extra].sort((a, b) => a.localeCompare(b, 'ko'))) if (!names.includes(n)) names.push(n);
-  if (box.dataset.key !== names.join('|')) {  // 증권사 목록이 바뀔 때만 다시 만든다(체크 중 포커스 유지)
-    box.dataset.key = names.join('|');
-    box.innerHTML = names.map(n => `<label class="brk" title="${esc(n)}"><input type="checkbox" data-b="${esc(n)}">${esc(brkShort(n))}${FEE_BROKER[n] ? `<span class="muted">${won(FEE_BROKER[n])}</span>` : ''}</label>`).join('');
-    for (const c of box.querySelectorAll('input')) c.addEventListener('change', () => {
-      if (c.checked) feeFree.add(c.dataset.b); else feeFree.delete(c.dataset.b);
-      try { localStorage.setItem(FEE_KEY, JSON.stringify([...feeFree])); } catch (e) { /* 기억 못 해도 화면은 바뀜 */ }
-      feeCardRender(); subRender(); sumRender(); if (UP) upList();
-    });
-  }
-  for (const c of box.querySelectorAll('input')) c.checked = feeFree.has(c.dataset.b);
-  const on = names.filter(n => feeFree.has(n));
-  document.getElementById('feeSum').textContent = on.length
-    ? `체크한 ${on.length}곳(${on.map(brkShort).join('·')})이 맡은 종목은 청약 수수료 0원, 나머지는 1건 2,000원(IBK투자증권 1,500원)으로 계산합니다.`
-    : '수수료가 무료인 증권사를 체크하면 그 증권사가 맡은 종목에 0원이 자동 반영됩니다. 체크 없으면 1건 2,000원(IBK투자증권 1,500원).';
-  applyLock();
-}
-{  // 카드 접기: 누른 상태를 그 기기에 기억. 기억이 없으면 체크해 둔 증권사가 있을 때 접힌 채로 시작(체크한 곳은 위 문장에 이름으로 보임)
-  const card = document.getElementById('feeCard'), btn = document.getElementById('feeToggle'), KEY = 'ipo-fee-card-folded';
-  const setFold = fold => { card.classList.toggle('compact', fold); btn.textContent = fold ? '펼치기' : '접기'; btn.setAttribute('aria-expanded', String(!fold)); };
-  let saved = null; try { saved = localStorage.getItem(KEY); } catch (e) { saved = null; }
-  setFold(saved === null ? feeFree.size > 0 : saved === '1');
-  btn.addEventListener('click', () => {
-    const fold = !card.classList.contains('compact'); setFold(fold);
-    try { localStorage.setItem(KEY, fold ? '1' : '0'); } catch (e) { /* 기억 못 해도 화면은 접힘 */ }
-  });
-}
-
 function subRender() {
   if (!SB) return;
   const row = subRead(), th = +document.getElementById('subTh').value;
@@ -744,12 +663,10 @@ function subRender() {
     document.getElementById('subCalib').textContent = '';
     document.getElementById('subLadder').innerHTML = '<div class="rung"><span class="name">시가 예상</span><span class="price">—</span><span class="mult"></span></div>';
     document.getElementById('subShares').innerHTML = '<dt>예상 균등 배정</dt><dd>—</dd>';
-    LAST.sub = { blank: blank.map(f => f.key === '청약일분위기' ? '분위기(청약일 기준)' : f.label) };
-    feeCmpRender(null, 0); subRules(); cmaRender(); return;
+    subRules(); cmaRender(); return;
   }
   const o = subPredict(row), price = row['공모가'] || 0;
   const go = o.loss <= th;
-  LAST.sub = { o, price };
   document.getElementById('subVerdict').className = 'verdict ' + (go ? 'go' : 'skip');
   document.getElementById('subVerdict').innerHTML = `<span class="head">${go ? '청약 추천' : '건너뛰기 추천'}</span>
     <span>상장일 시가가 공모가보다 낮을 확률 <span class="big">${pct(o.loss)}</span> ${go ? '≤' : '>'} 기준 ${th >= 1 ? '없음' : pct(th)}</span>`;
@@ -758,10 +675,12 @@ function subRender() {
   const rungs = [['좋으면 Q80', o.Q80, 'up', '시가가 이보다 높을 확률 약 20%'], ['중앙 Q50', o.Q50, 'near', '반반'], ['나쁘면 Q20', o.Q20, 'down', '시가가 이보다 낮을 확률 약 20%']];
   document.getElementById('subLadder').innerHTML = rungs.map(([n, m, mode, note]) =>
     `<div class="rung ${m < 1 ? 'safe' : ''}"><span class="name">${n}</span><span class="price">${price ? won(roundTick(price * m, mode)) : '—'}</span><span class="mult">${fx(m)}배</span><span class="note">${note}${m < 1 ? ' · 공모가 아래' : ''}</span></div>`).join('');
-  const sh = o.shares;
+  const sh = o.shares, gain = m => price ? won(Math.round(sh * price * (m - 1))) : '—';
   document.getElementById('subShares').innerHTML = `<dt>예상 균등 배정</dt><dd>${sh >= 1 ? fx(sh, 1) + '주' : `1주 받을 확률 약 ${pct(Math.min(1, sh))}(추첨)`}</dd>
-    <dt>필요 증거금(10주 기준)</dt><dd>${price ? won(price * 10 * 0.5) : '—'} <span class="muted">(청약 후 돌려받음)</span></dd>`;
-  feeCmpRender(o, price);
+    <dt>필요 증거금(10주 기준)</dt><dd>${price ? won(price * 10 * 0.5) : '—'} <span class="muted">(청약 후 돌려받음)</span></dd>
+    <dt>예상 이익 — 중앙</dt><dd class="${o.Q50 >= 1 ? 'up' : 'down'}">${gain(o.Q50)}</dd>
+    <dt>나쁘면(Q20)</dt><dd class="${o.Q20 >= 1 ? 'up' : 'down'}">${gain(o.Q20)}</dd>
+    <dt>좋으면(Q80)</dt><dd class="up">${gain(o.Q80)}</dd>`;
   subRules();
   cmaRender();
 }
@@ -785,46 +704,6 @@ if (SB) {
 
 // ---------- 상장 예정 목록 · 클릭 자동 입력 ----------
 // 목록은 맥미니가 공시(DART)·시세(KRX)로 매일 만든 자료(DATA.upcoming). 없으면 이 영역은 숨는다.
-// ---------- 수정 잠금 ----------
-// EDIT_LOCK이 있으면 처음에는 보기 전용: 입력칸·예시·청약 기준·가격 구간·CMA·목록 값 지우기 버튼을 잠근다(목록에서 종목 보기는 누구나).
-// 비밀번호는 사이트에 없고 PBKDF2-SHA256 결과만 둔다. 화면에서만 잠그는 장치라 마음먹고 우회하면 막을 수 없다(바꿔도 그 사람 화면만 바뀜).
-const EDIT_LOCK = { salt: 'b2dbf7bfb6a8ff9d56c31d74b330225c', iter: 600000, hash: 'fb240ac5f3e98cf736247749a861ea817f0bfa930e9cf26ef5f6278f67520fe4' };  // 2026-11-30 사용자가 make_edit_lock.html로 만든 지문(비밀번호 아님). null로 바꾸면 잠금 없음
-const LOCK_KEY = 'ipo-edit-unlocked';
-let editLocked = false;
-try { editLocked = !!EDIT_LOCK && localStorage.getItem(LOCK_KEY) !== EDIT_LOCK.hash; } catch (e) { editLocked = !!EDIT_LOCK; }
-const LOCK_SEL = '#form input, #form button, #subTh, #rLo, #rHi, #cmaPanel input, #cmaPanel button, #srcBox button, #feeBrokers input';
-function applyLock() {
-  for (const node of document.querySelectorAll(LOCK_SEL)) node.disabled = editLocked;
-  const btn = document.getElementById('lockBtn');
-  btn.hidden = !EDIT_LOCK;
-  btn.setAttribute('aria-pressed', String(!editLocked));
-  document.getElementById('lockLabel').textContent = editLocked ? '보기 전용 · 잠금 풀기' : '수정 중 · 다시 잠그기';
-  document.getElementById('lockShackle').setAttribute('d', editLocked ? 'M8 11V7a4 4 0 0 1 8 0v4' : 'M8 11V7a4 4 0 0 1 7.5-2');
-}
-const hexOf = buf => [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join('');
-async function lockHash(pw) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
-  const salt = new Uint8Array(EDIT_LOCK.salt.match(/../g).map(h => parseInt(h, 16)));
-  return hexOf(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: EDIT_LOCK.iter, hash: 'SHA-256' }, key, 256));
-}
-document.getElementById('lockBtn').addEventListener('click', () => {
-  if (!editLocked) { editLocked = true; try { localStorage.removeItem(LOCK_KEY); } catch (e) {} applyLock(); return; }
-  const bar = document.getElementById('lockBar'); bar.hidden = !bar.hidden;
-  if (!bar.hidden) document.getElementById('lockPw').focus();
-});
-document.getElementById('lockCancel').addEventListener('click', () => { document.getElementById('lockBar').hidden = true; document.getElementById('lockPw').value = ''; });
-document.getElementById('lockBar').addEventListener('submit', async event => {
-  event.preventDefault();
-  const pw = document.getElementById('lockPw').value, msg = document.getElementById('lockMsg');
-  if (!pw || !EDIT_LOCK) return;
-  let ok = false;
-  try { ok = (await lockHash(pw)) === EDIT_LOCK.hash; } catch (e) { msg.textContent = '이 브라우저에서는 잠금을 풀 수 없습니다(https에서 열어 주세요).'; return; }
-  if (!ok) { msg.textContent = '비밀번호가 맞지 않습니다.'; return; }
-  editLocked = false; try { localStorage.setItem(LOCK_KEY, EDIT_LOCK.hash); } catch (e) {}
-  document.getElementById('lockPw').value = ''; document.getElementById('lockBar').hidden = true;
-  msg.textContent = '이 기기에서는 다음에 열어도 풀린 상태로 기억합니다.';
-  applyLock();
-});
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 let UP = DATA.upcoming;  // 게시본에서는 upcoming.json(맥미니가 매일 올림)으로 바뀐다
 const DOW = '일월화수목금토';
@@ -842,123 +721,34 @@ function upPrice(r) {
   return '<span class="muted">공모가 미확인</span>';
 }
 function upBrokers(r) {
-  const lead = r['주관사'].filter(x => x['역할'] !== '인수').map(x => brkName(x['이름'])), other = r['주관사'].filter(x => x['역할'] === '인수').map(x => brkName(x['이름']));
+  const lead = r['주관사'].filter(x => x['역할'] !== '인수').map(x => x['이름']), other = r['주관사'].filter(x => x['역할'] === '인수').map(x => x['이름']);
   return lead.length ? esc(lead.join('·')) + (other.length ? ` <span class="muted">+ 인수 ${esc(other.join('·'))}</span>` : '') : '<span class="muted">주관사 미확인</span>';
-}
-// 청약 기준: 위 ① 콤보박스 값(확정 기준 20% — 2026-11-30 잠깐 40%였다가 같은 날 사용자 요청으로 되돌림). 맥미니가 저장한 판단 대신 저장된 손실 확률을 이 값과 비교한다.
-const TH_CONFIRMED = 0.2;
-function curTh() { return +document.getElementById('subTh').value; }
-function thLabel(th = curTh()) { return th >= 1 ? '기준 없음(전부 청약)' : `손실 확률 ${pct(th)} 이하`; }
-function goBy(j, th = curTh()) { return !!j && j['손실확률'] != null && (th >= 1 || j['손실확률'] <= th); }
-function upNetWin(r) {  // 상장한 종목: 1계좌 손익(시가 매도, 수수료 뺌)이 0 이상이면 이익. 주식 수·공모가를 모르면 시가 ≥ 공모가
-  const res = r['상장결과'], j = r['청약판단'] || {}, price = (r['청약입력'] || {})['공모가'] || (r['공모가'] || {})['확정'];
-  if (!res || res['시가배수'] == null) return null;
-  const sh = (r['참고'] || {})['실제균등배정근사'] ?? j['예상균등주'];
-  return sh != null && price ? sh * price * (res['시가배수'] - 1) - (feeFor(r) ?? FEE_BASE) >= 0 : res['시가배수'] >= 1;
 }
 function upCall(r) {
   const j = r['청약판단'], res = r['상장결과'];
-  if (r['단계'] === '철회') return ['wait', '철회', j ? `사전 판단 ${goBy(j) ? '청약' : '건너뛰기'} · ${pct(j['손실확률'])}` : ''];
-  if (res) {
-    if (!j) return ['wait', `시가 ${fx(res['시가배수'])}배`, '사전 판단 없음'];
-    const go = goBy(j), ok = go === upNetWin(r);  // 맞음 = 초록, 틀림 = 빨강(수수료 뺀 손익 기준)
-    return [ok ? 'go' : 'skip', `시가 ${fx(res['시가배수'])}배`, `${go ? '청약' : '건너뛰기'} · ${ok ? '맞음' : '틀림'} · ${pct(j['손실확률'])}`];
-  }
-  if (r['제외사유']) return ['wait', '모델 대상 아님', r['제외사유']];
+  if (r['단계'] === '철회') return ['skip', '철회', ''];
+  if (res) return ['skip', `시가 ${fx(res['시가배수'])}배`, j ? `사전 판단: ${j['판단'] === '청약' ? '청약' : '건너뛰기'}` : ''];
+  if (r['제외사유']) return ['skip', '모델 대상 아님', r['제외사유']];
   const t = r['상장예측'], price = (r['상장입력'] || {})['공모가'];
-  if (t && price && !j) return ['wait', `고가 중앙 ${won(roundTick(price * t['배수']['Q50'], 'near'))}`, `보수 하단 ${won(roundTick(price * t['배수']['보수하단'], 'down'))}`];
-  if (j) { const go = goBy(j); return [go ? 'go' : 'skip', go ? '청약' : '건너뛰기', `손실 확률 ${pct(j['손실확률'])}`]; }
+  if (t && price) return ['wait', `고가 중앙 ${won(roundTick(price * t['배수']['Q50'], 'near'))}`, `보수 하단 ${won(roundTick(price * t['배수']['보수하단'], 'down'))}`];
+  if (j) return [j['판단'] === '청약' ? 'go' : 'skip', j['판단'] === '청약' ? '청약' : '건너뛰기', `손실 확률 ${pct(j['손실확률'])}`];
   return ['wait', '판단 대기', r['단계'] === '결과 대기' ? '결과 공시 대기' : '수요예측 결과 전'];
 }
-// 진행 중 목록을 다음 일정(상장 대기는 상장일, 그 밖은 청약 시작일) 기준 이번 주 · 다음 주 · 그 뒤로 묶는다
-function upNextDate(r) { return (r['단계'] === '상장 대기' && r['상장예정일']) ? r['상장예정일'] : (r['청약'] || [])[0] || null; }
-function upGroupOf(r, base) {
-  const d = upNextDate(r); if (!d || !base) return '일정 미정';
-  const day = s2 => new Date(s2 + 'T00:00:00Z'), b = day(base), mon = new Date(b); mon.setUTCDate(b.getUTCDate() - ((b.getUTCDay() + 6) % 7));
-  const diff = (day(d) - mon) / 86400000;
-  return diff < 7 ? '이번 주' : diff < 14 ? '다음 주' : '그 뒤';
-}
-function upWeekRange(k, base) {  // 묶음 머리에 붙일 날짜 범위(월~일)
-  if (!base || k === '일정 미정') return '';
-  const b = new Date(base + 'T00:00:00Z'), mon = new Date(b); mon.setUTCDate(b.getUTCDate() - ((b.getUTCDay() + 6) % 7));
-  const iso = add => { const d = new Date(mon); d.setUTCDate(d.getUTCDate() + add); return d.toISOString().slice(0, 10); };
-  return k === '그 뒤' ? `${md(iso(14))}부터` : k === '다음 주' ? `${md(iso(7))} ~ ${md(iso(13))}` : `${md(iso(0))} ~ ${md(iso(6))}`;
-}
-function groupHead(tag, name, range, n) {
-  const h = document.createElement(tag); h.className = 'upgroup';
-  h.innerHTML = `<span class="gname">${esc(name)}</span>${range ? `<span class="grange">${esc(range)}</span>` : ''}<span class="gn">${n}건</span>`;
-  return h;
-}
-let upTab = 'live';
-function upShowTab(which) {
-  upTab = which;
-  for (const [id, key, box] of [['upTabLive', 'live', 'upList'], ['upTabPast', 'past', 'upPast']]) {
-    document.getElementById(id).setAttribute('aria-selected', String(key === which));
-    document.getElementById(box).hidden = key !== which;
-  }
-}
-document.getElementById('upTabLive').addEventListener('click', () => upShowTab('live'));
-document.getElementById('upTabPast').addEventListener('click', () => upShowTab('past'));
 function upRow(r) {
-  const [cls, call, why] = upCall(r), sub = r['청약'] || [], listing = md(r['상장예정일'] || (r['상장결과'] || {})['상장일']);
+  const [cls, call, why] = upCall(r), sub = r['청약'], listing = md(r['상장예정일'] || (r['상장결과'] || {})['상장일']);
   const month = (r['상장예정일사유'] || '').match(/\d{4}\s*년\s*(\d{1,2})\s*월\s*(중|초|말|경)/);
-  const today = UP && r['상장예정일'] && r['상장예정일'] === UP['기준일'];
-  const d0 = v => v ? md(v).replace(/\(.\)$/, '') : null, ls = d0(r['상장예정일'] || (r['상장결과'] || {})['상장일']);  // 목록에서는 요일 없이
-  const subTxt = sub[0] ? `청약 ${d0(sub[0])}${sub[1] && sub[1] !== sub[0] ? '~' + d0(sub[1]).replace(/^\d+\//, '') : ''}` : '청약 미정';
-  const when = r['철회일'] ? `철회 ${d0(r['철회일'])} · ${subTxt}` : r['상장결과'] ? `상장 ${listing}` :
-    r['단계'] === '상장 대기' && listing ? `상장 ${listing}${today ? ' · 오늘' : ''}` :
-    `${subTxt} · 상장 ${ls || (month ? month[1] + '월 ' + month[2] : '미정')}`;
-  const lead = (r['주관사'] || []).filter(x => x['역할'] !== '인수').map(x => brkName(x['이름'])).join('·');
-  const t = r['상장예측'], tp = (r['상장입력'] || {})['공모가'];
-  const goal = t && tp && r['청약판단'] && !r['상장결과'] ? ` · 고가 중앙 ${won(roundTick(tp * t['배수']['Q50'], 'near'))}` : '';
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'uprow'; b.dataset.id = r.id;
-  b.innerHTML = `<span class="info"><span><span class="nm">${esc(r['회사명'])}</span><span class="stage ${NOW_STAGES.has(r['단계']) ? 'now' : ''}">${esc(r['단계'])}</span>${!r['상장결과'] && r['단계'] !== '철회' && feeFor(r) === 0 ? '<span class="feetag">수수료 0원</span>' : ''}</span>
-      <span class="sm">${esc(when)}</span><span class="sm">${lead ? esc(lead) + ' · ' : ''}${upPrice(r)}${goal}</span></span>
+  b.innerHTML = `<span><span class="nm">${esc(r['회사명'])}</span><span class="stage ${NOW_STAGES.has(r['단계']) ? 'now' : ''}">${esc(r['단계'])}</span>
+      <span class="sm">${r['시장'] === 'KOSPI' ? '유가증권' : r['시장'] === 'KOSDAQ' ? '코스닥' : ''}${r['제외사유'] ? ' · ' + esc(r['제외사유']) : ''}</span></span>
+    <span class="c2">청약 <b class="num">${sub[0] ? md(sub[0]) + (sub[1] && sub[1] !== sub[0] ? '~' + md(sub[1]).replace(/^\d+\//, '') : '') : '미정'}</b>
+      <span class="sm">${r['철회일'] ? `철회 <b class="num">${md(r['철회일'])}</b>` : `상장 ${listing ? `<b class="num">${listing}</b>${(r['상장예정일출처'] || '').startsWith('KIND') ? ' 예정(KIND)' : ''}` : month ? esc(month[1] + '월 ' + month[2]) : '미정'}`}</span></span>
+    <span class="c3">${upBrokers(r)}<span class="sm num">${upPrice(r)}</span></span>
     <span class="call ${cls}">${esc(call)}<span class="sm">${esc(why)}</span></span>`;
   b.addEventListener('click', () => upLoad(r));
   return b;
 }
-function renderAll() { render(); subRender(); sumRender(); }
-// 요약 카드: 청약 판단(손실 확률 vs 청약 기준) · 고가 목표 중앙 · 보수 하단 · 균등 배정 · (상장했으면) 실제 결과
-function sumRender() {
-  const S = LAST.sub, L = LAST.sell, th = curTh(), r = loaded && loaded.r;
-  document.getElementById('sumTitle').textContent = r ? r['회사명'] : '예시 종목';
-  document.getElementById('sumSub').textContent = r ? `${r['단계']}${loaded.edited.size ? ' · 직접 고친 값으로 계산 중' : ''}` : '목록에서 종목을 고르면 그 종목으로 바뀝니다. 숫자는 아래 "입력 숫자"에서 바꿀 수 있습니다.';
-  const box = document.getElementById('sumVerd');
-  if (!S || S.blank) {
-    box.className = 'sumverd verdict hold';
-    document.getElementById('sumHead').textContent = '판단 보류';
-    document.getElementById('sumLoss').textContent = S && S.blank ? `아직 없는 값: ${S.blank.join(', ')}` : '';
-  } else {
-    const go = th >= 1 || S.o.loss <= th;
-    box.className = 'sumverd verdict ' + (go ? 'go' : 'skip');
-    document.getElementById('sumHead').textContent = go ? '청약 추천' : '건너뛰기 추천';
-    document.getElementById('sumLoss').innerHTML = `상장일 시가가 공모가보다 낮을 확률 <b class="num">${pct(S.o.loss)}</b> ${go ? '≤' : '>'} 기준 ${th >= 1 ? '없음' : pct(th)}`;
-  }
-  const key = (k, v, sub) => `<div class="sumkey"><span class="k">${k}</span><span class="v">${v}</span><span class="s">${sub}</span></div>`;
-  const keys = [];
-  if (L && !L.blank && L.price) {
-    keys.push(key('고가 목표 · 중앙', won(roundTick(L.price * L.b.Q50, 'near')), `${fx(L.b.Q50)}배 · 넘을 확률 반반`));
-    keys.push(key('지정가 참고 · 보수 하단', won(roundTick(L.price * L.b.safe, 'down')), `${fx(L.b.safe)}배 · 열에 여덟아홉은 닿음`));
-  } else keys.push(key('상장일 고가 목표', '—', L && L.after ? '청약 결과 공시가 나오면 계산합니다' : '숫자가 모두 있으면 계산합니다'));
-  if (S && !S.blank) {
-    const sh = S.o.shares;
-    keys.push(key('균등 배정 (1계좌)', sh >= 1 ? fx(sh, 1) + '주' : `추첨 ${pct(Math.min(1, sh))}`, S.price ? `공모가 ${won(S.price)}` : ''));
-    if (S.price) {
-      const F = feeNow(), g = sh * S.price * (S.o.Q50 - 1);
-      keys.push(key('예상 이익 · 중앙', `<span class="${Math.round(g - F.pay) === 0 ? '' : g - F.pay > 0 ? 'gain' : 'loss'}">${signWon(g - F.pay)}</span>`, F.pay ? `수수료 ${won(F.pay)} 뺌 · 무료면 ${signWon(g)}` : `수수료 무료(${esc(F.best ? F.best.name : '')}) · ${won(F.paid)}이면 ${signWon(g - F.paid)}`));
-    }
-  }
-  document.getElementById('sumKeys').innerHTML = keys.join('');
-  const act = document.getElementById('sumAct'), res = r && r['상장결과'];
-  if (res && res['시가배수'] != null) {
-    const j = r['청약판단'], go = goBy(j, th), loss = !upNetWin(r);  // 수수료 뺀 손익 기준
-    const word = !j ? '' : go ? (loss ? ['skip', '틀림 · 손실'] : ['go', '맞음 · 이익']) : (loss ? ['go', '맞음 · 손실 피함'] : ['skip', '틀림 · 이익 놓침']);
-    act.innerHTML = `<b>실제 결과</b><span class="num">시가 ${fx(res['시가배수'])}배</span><span class="num">고가 ${fx(res['고가배수'])}배</span>${word ? `<span class="pill ${word[0]}">사전 판단 ${go ? '청약' : '건너뛰기'} · ${word[1]}</span>` : ''}`;
-    act.hidden = false;
-  } else act.hidden = true;
-}
+function renderAll() { render(); subRender(); }
 function applyPreset(kind) {  // 두 모델의 예시를 한 번에: 청약 판단 쪽 분위수 + 상장일 쪽 분위수
   const sub = subPreset(kind), sell = presetRow({ mid: 'median', strong: 'hot', weak: 'cold' }[kind] || 'median');
   for (const f of ALL) putValue(f.key, sub[f.key] !== undefined ? sub[f.key] : sell[f.key]);
@@ -995,7 +785,6 @@ function srcRender() {
   box.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; });
   const restore = document.getElementById('srcRestore'); if (restore) restore.addEventListener('click', () => upLoad(r));
   document.getElementById('srcClear').addEventListener('click', () => { upUnload(); applyPreset('mid'); });
-  applyLock();
 }
 function upUnload() {
   loaded = null;
@@ -1013,53 +802,24 @@ function upLoad(r, scroll = true) {
   srcRender(); renderAll();
   if (!scroll) return;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  document.getElementById('sumCard').scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });  // 결과 맨 위(요약 카드)
+  document.getElementById('srcBox').scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
 }
 function upList() {
   if (!UP || !Array.isArray(UP['종목'])) return;
-  feeCardRender();
   const panel = document.getElementById('upPanel'), list = document.getElementById('upList'), past = document.getElementById('upPast');
   list.innerHTML = ''; past.innerHTML = '';
   const rows = UP['종목'], done = r => r['단계'] === '상장' || r['단계'] === '철회';
   const live = rows.filter(r => !done(r)), old = rows.filter(done);
-  const order = ['이번 주', '다음 주', '그 뒤', '일정 미정'], groups = Object.fromEntries(order.map(k => [k, []]));
-  for (const r of live) groups[upGroupOf(r, UP['기준일'])].push(r);
-  const wide = window.matchMedia && matchMedia('(min-width: 1000px)').matches, near = groups[order[0]].length + groups[order[1]].length;
-  for (const k of order) {
-    if (!groups[k].length) continue;
-    groups[k].sort((x, y) => String(upNextDate(x) || '9').localeCompare(String(upNextDate(y) || '9')));
-    const fold = !wide && near >= 3 && (k === '그 뒤' || k === '일정 미정');
-    const h = groupHead(fold ? 'summary' : 'div', k, upWeekRange(k, UP['기준일']), groups[k].length);
-    if (fold) {
-      h.querySelector('.gn').insertAdjacentHTML('beforebegin', '<span class="more">펼쳐서 보기</span>');
-      const box = document.createElement('details'), inner = document.createElement('div');
-      box.className = 'upmore'; inner.className = 'uplist';
-      box.open = groups[k].some(r => loaded && loaded.r.id === r.id);
-      box.append(h, inner); list.appendChild(box);
-      for (const r of groups[k]) inner.appendChild(upRow(r));
-    } else {
-      list.appendChild(h);
-      for (const r of groups[k]) list.appendChild(upRow(r));
-    }
-  }
+  for (const r of live) list.appendChild(upRow(r));
   if (!live.length) list.innerHTML = '<p class="muted">지금 진행 중인 공모주가 없습니다.</p>';
-  const listed = old.filter(r => r['단계'] === '상장'), pulled = old.filter(r => r['단계'] === '철회');
-  for (const [k, part] of [['상장 (최근 순)', listed], ['철회', pulled]]) {
-    if (!part.length) continue;
-    past.appendChild(groupHead('div', k, '', part.length));
-    for (const r of part) past.appendChild(upRow(r));
-  }
-  if (!old.length) past.innerHTML = '<p class="muted">최근 상장·철회 종목이 없습니다.</p>';
-  document.getElementById('upLiveN').textContent = live.length;
-  document.getElementById('upPastN').textContent = old.length;
-  upShowTab(upTab);
+  for (const r of old) past.appendChild(upRow(r));
+  document.getElementById('upPastN').textContent = `${old.length}건`;
+  document.getElementById('upPastBox').hidden = !old.length;
   const S = UP['요약'] || {}, krxGap = ((S['원천'] || {})['오류'] || []).some(e => e['원천'] === 'KRX');
-  document.getElementById('upMeta').innerHTML = `${esc(UP['기준시각'].replace('T', ' ').slice(5, 16).replace('-', '/'))} 자료 · 청약 기준 <b>${esc(thLabel())}</b>`;
-  document.getElementById('upSrc').innerHTML = `자료 기준 ${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))} · DART 공시와 KRX 시세(${esc(S['KRX최신거래일'] || '')}까지${krxGap ? ', 그다음 거래일 시세는 아직 제공 전' : ''}). 청약 기준은 오른쪽 요약 카드의 콤보박스로 바꾸면 목록·성적표도 바로 바뀝니다(확정 기준 ${pct(TH_CONFIRMED)}). 상장 예정일은 KIND 공모기업현황(주관사 제공, 청약일이 최신 공시와 같을 때만)과 청약 뒤 증권발행실적보고서에서 가져옵니다. 개인 연구용 계산 결과이며 투자 권유가 아닙니다.`;
+  document.getElementById('upMeta').innerHTML = `자료 기준 <b class="num">${esc(UP['기준시각'].replace('T', ' ').slice(0, 16))}</b> · DART 공시와 KRX 시세(${esc(S['KRX최신거래일'] || '')}까지${krxGap ? ', 그다음 거래일 시세는 아직 제공 전' : ''}) · 청약 판단은 손실 확률 ${pct(UP['청약기준'])} 이하이면 "청약". 상장 예정일은 KIND 공모기업현황(주관사 제공, 청약일이 최신 공시와 같을 때만)과 청약 뒤 증권발행실적보고서에서 가져옵니다. 개인 연구용 계산 결과이며 투자 권유가 아닙니다.`;
   panel.hidden = false;
   document.getElementById('cardSec').hidden = !(UP['성적표'] && (UP['성적표']['종목'] || []).length);
   renderCard();
-  sumRender();
   if (loaded) {  // 새 자료가 와도 보던 종목은 유지하고, 직접 고친 값이 없으면 새 값으로 바꾼다
     const again = rows.find(r => r.id === loaded.r.id);
     if (again && !loaded.edited.size) upLoad(again, false);
@@ -1071,11 +831,7 @@ function upAccept(next) {  // 더 새 자료만 받는다
   if (UP && UP['기준시각'] && String(next['기준시각']) < String(UP['기준시각'])) return false;
   UP = next; upList(); return true;
 }
-applyLock();
-feeCardRender();
 upList();
-// 청약 기준을 바꾸면 목록·성적표의 사전 판단도 다시 계산한다(① 판단과 과거 성적 표는 subRender가 처리)
-document.getElementById('subTh').addEventListener('change', () => { sumRender(); if (UP) upList(); });
 // 게시본(GitHub Pages)은 목록을 따로 둔 upcoming.json에서 읽는다. 맥미니가 평일 08:30·18:30에 그 파일을 올린다. 저장소판(파일 하나)에는 없어서 조용히 넘어간다.
 if (location.protocol === 'https:') fetch('upcoming.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(upAccept).catch(() => {});
 
@@ -1111,63 +867,29 @@ function extraHtml(r) {
 function renderCard() {
   const C = UP && UP['성적표'];
   const facts = document.getElementById('cardFacts'), note = document.getElementById('cardNote'), table = document.getElementById('cardTable');
-  if (!C || !C['종목'] || !C['종목'].length) { document.getElementById('cardMiss').innerHTML = ''; facts.innerHTML = ''; note.textContent = '아직 상장한 종목 기록이 없습니다.'; table.innerHTML = ''; return; }
-  const S = C['요약'], j = S['청약판단'], h = S['상장일고가'], th = curTh();
-  document.getElementById('cardTh').textContent = thLabel(th);
-  document.getElementById('cardSum').textContent = '';
+  if (!C || !C['종목'] || !C['종목'].length) { facts.innerHTML = ''; note.textContent = '아직 상장한 종목 기록이 없습니다.'; table.innerHTML = ''; return; }
+  const S = C['요약'], j = S['청약판단'], h = S['상장일고가'];
   const rate = (a, b) => b ? `${Math.round(a / b * 100)}%` : '—';
-  const judged = C['종목'].filter(x => x['청약판단']), lossOf = x => x['시가배수'] < 1;  // 기준을 바꾸면 세는 수도 다시
-  const goL = judged.filter(x => goBy(x['청약판단'], th)), skipL = judged.filter(x => !goBy(x['청약판단'], th));
-  // 돈으로(1계좌 균등, 시가 매도, 수수료 뺌): 주식 수는 실제 배정이 있으면 실제, 없으면 사전 예상(*). 개수만 세면 2천 원 이익과 10만 원 이익이 같은 1건이 된다.
-  // 수수료는 맨 위 "수수료 무료 증권사" 카드 기준(주관사를 모르면 2,000원). 손익이 수수료보다 작으면 손실로 센다(예: 시가 +1,500원 − 수수료 2,000원 = −500원).
-  const brokersOf = x => x['주관사'] || ((UP['종목'] || []).find(r => r.id === x.id) || {})['주관사'] || null;
-  const feeRow = x => { const b = brokersOf(x); return b && b.length ? feeFor({ 주관사: b }) : FEE_BASE; };
-  const shOf = x => x['실제균등배정근사'] ?? (x['청약판단'] || {})['예상균등주'];
-  const grossOf = x => { const k = shOf(x); return k != null && x['공모가'] ? k * x['공모가'] * (x['시가배수'] - 1) : null; };
-  const wonOf = x => { const g = grossOf(x); return g == null ? 0 : g - feeRow(x); };
-  const netLoss = x => grossOf(x) == null ? lossOf(x) : wonOf(x) < 0;  // 수수료 뺀 손익 기준 손실
-  const n = { 청약: goL.length, 청약중손실: goL.filter(netLoss).length, 건너뜀: skipL.length,
-    건너뛴손실: skipL.filter(netLoss).length, 건너뛴이익: skipL.filter(x => !netLoss(x)).length };
-  const sumW = xs => xs.reduce((a, x) => a + wonOf(x), 0);
-  const gW = sumW(goL), allW = sumW(judged), avoidW = sumW(skipL.filter(x => wonOf(x) < 0)), missW = sumW(skipL.filter(x => wonOf(x) > 0));
-  const realN = judged.filter(x => x['실제균등배정근사'] != null).length;
-  const toneW = v => Math.round(v) === 0 ? '' : v > 0 ? 'gain' : 'loss';
-  document.getElementById('cardSum').textContent = `· ${judged.length}종목 · ${esc(thLabel(th))}: 청약 ${n['청약']}(손실 ${n['청약중손실']}) · 건너뜀 ${n['건너뜀']} · 총이익 ${signWon(gW)}`;
-  // 예측한 손실 확률 평균 vs 실제 손실 비율: 지금 기준의 청약 묶음 · 건너뛴 묶음 · 전체(기준과 무관)
-  const cal = xs => xs.length ? [xs.reduce((sum, x) => sum + x['청약판단']['손실확률'], 0) / xs.length, xs.filter(lossOf).length / xs.length] : null;
-  const cg = cal(goL), cs = cal(skipL), ca = cal(judged) || [0, 0];
   facts.innerHTML = [
-    `<div class="fact"><span class="big ${toneW(gW)}">${signWon(gW)}</span><span>"청약" ${n['청약']}종목(그중 손실 ${n['청약중손실']}개)을 1계좌 균등으로 받아 시가에 팔았다면(수수료 뺌). 전부 청약했다면 ${signWon(allW)}${allW > 0 ? ` — 이 기준은 그 ${pct(gW / allW)}` : ''}.</span></div>`,
-    skipL.length ? `<div class="fact"><span class="big ${toneW(-avoidW - missW)}">거른 효과 ${signWon(-avoidW - missW)}</span><span>건너뛴 ${n['건너뜀']}종목 중 손실 ${n['건너뛴손실']}개(${signWon(avoidW)})를 피했고, 이익 ${n['건너뛴이익']}개(${signWon(missW)})를 놓쳤습니다.</span></div>`
-      : `<div class="fact"><span class="big">0번 건너뜀</span><span>전부 청약 기준이라 거른 종목이 없습니다.</span></div>`,
-    `<div class="fact"><span class="big">${cg ? `${pct(cg[0])} vs ${pct(cg[1])}` : '—'}</span><span>"청약" ${goL.length}종목의 예측한 손실 확률 평균 vs 실제로 시가가 공모가 아래였던 비율(수수료와 무관 — 모델이 맞히는 대상)${cs ? ` · "건너뛰기" ${skipL.length}종목 ${pct(cs[0])} vs ${pct(cs[1])}` : ''} · 전체 ${judged.length}종목 ${pct(ca[0])} vs ${pct(ca[1])}(기준과 무관).${goL.length && goL.length < 15 ? ` 청약 종목이 ${goL.length}개뿐이라 한 종목에도 크게 바뀝니다.` : ''}${(cg && cg[1] > cg[0]) || ca[1] > ca[0] ? ' 실제 손실이 예측보다 잦았습니다 — 경계선 근처면 보수적으로.' : ''}</span></div>`,
+    `<div class="fact"><span class="big">${j['청약']}번 청약 · 손실 ${j['청약중손실']}</span><span>"청약" 판단 ${j['청약']}개 중 시가가 공모가 아래였던 종목 ${j['청약중손실']}개.</span></div>`,
+    `<div class="fact"><span class="big">${j['건너뜀']}번 건너뜀</span><span>그중 실제 손실 ${j['건너뛴손실']}개를 피했고, 이익 ${j['건너뛴이익']}개를 놓쳤습니다.</span></div>`,
+    `<div class="fact"><span class="big">${pct(j['평균손실확률'] || 0)} vs ${pct(j['실제손실비율'] || 0)}</span><span>예측한 손실 확률 평균 vs 실제 손실 비율(${j['종목수']}종목). ${j['실제손실비율'] > j['평균손실확률'] ? '실제 손실이 더 잦았습니다 — 경계선 근처면 보수적으로.' : ''}</span></div>`,
     `<div class="fact"><span class="big">${rate(h['보수하단도달'], h['종목수'])}</span><span>상장일 고가가 보수 하단 목표가에 닿은 비율(${h['보수하단도달']}/${h['종목수']}). 예측 범위(하단~상단) 안: ${rate(h['Q20_Q80안'], h['종목수'])}, 중앙 예측 오차 중앙값 ${pct(h['중앙오차중앙값'] || 0)}.</span></div>`,
   ].join('');
-  // 손실 확률 때문에 놓친 이익 · 피한 손실 · (청약했는데) 손실: 종목과 1계좌 금액, 큰 것부터
-  // 색은 판단 기준: 놓친 이익·청약했는데 손실 = 빨강(아쉬움), 피한 손실 = 초록(잘함)
-  const missItem = (x, cls) => `<li><span>${esc(x['회사명'])}</span><b class="amt ${Math.round(wonOf(x)) === 0 ? 'muted' : cls}">${signWon(wonOf(x))}${x['실제균등배정근사'] == null ? '*' : ''}</b><span class="pr" title="손실 확률">${pct(x['청약판단']['손실확률'])}</span></li>`;
-  const byAmount = xs => xs.slice().sort((a, b) => Math.abs(wonOf(b)) - Math.abs(wonOf(a)));
-  const takenLoss = goL.filter(netLoss);
-  document.getElementById('cardMiss').innerHTML = [
-    ['놓친 이익', '손실 확률이 기준보다 높아 건너뛰었는데 수수료를 빼고도 이익', skipL.filter(x => !netLoss(x)), missW, 'loss'],
-    ['피한 손실', '손실 확률이 기준보다 높아 건너뛰었고 실제로 수수료를 빼면 손실', skipL.filter(netLoss), avoidW, 'gain'],
-    ['청약했는데 손실', '손실 확률이 기준 이하라 청약했는데 수수료를 빼면 손실', takenLoss, sumW(takenLoss), 'loss'],
-  ].map(([title, why, xs, w, cls]) => `<div class="missbox"><div class="misshead"><b>${title}</b><span>${xs.length}종목</span><b class="${Math.round(w) === 0 ? '' : cls}">${signWon(w)}</b><span class="why">${why} · 오른쪽 % = 손실 확률 · 색: 초록 = 잘한 판단, 빨강 = 아쉬운 판단</span></div>${xs.length ? `<ul>${byAmount(xs).map(x => missItem(x, cls)).join('')}</ul>` : '<p class="muted">없음</p>'}</div>`).join('');
-  note.innerHTML = `<b>기록 방식</b> · "실시간"은 청약 시작(10시)·상장(9시) 전에 실제로 저장해 둔 예측입니다. "사후 재계산"은 맥미니가 기록을 시작하기 전(2026-11-28) 종목을 <b>그 시점까지 나온 공시만</b> 써서 다시 계산한 값입니다. 지금 실시간 기록: 청약 판단 ${j['실시간']}개, 목표가 ${h['실시간']}개. <b>돈 계산</b>(총이익·거른 효과·1계좌 손익·맞음/틀림·세 목록)은 시가 매도 후 수수료를 뺀 값입니다 — 수수료는 맨 위 "수수료 무료 증권사" 카드 기준이고 주관사를 모르면 2,000원, 손익이 수수료보다 작으면 손실로 셉니다. 균등 주식 수는 실제 배정 자료가 있는 ${realN}종목만 실제, 나머지(*)는 청약 전 예상치입니다.`;
+  note.innerHTML = `<b>기록 방식</b> · "실시간"은 청약 시작(10시)·상장(9시) 전에 실제로 저장해 둔 예측입니다. "사후 재계산"은 맥미니가 기록을 시작하기 전(2026-11-28) 종목을 <b>그 시점까지 나온 공시만</b> 써서 다시 계산한 값입니다. 지금 실시간 기록: 청약 판단 ${j['실시간']}개, 목표가 ${h['실시간']}개.`;
   const verdict = x => {
     const jj = x['청약판단']; if (!jj) return ['muted', '—'];
-    const loss = netLoss(x), go = goBy(jj, th);  // 수수료 뺀 손익 기준
+    const loss = x['시가배수'] < 1, go = jj['판단'] === '청약';
     return go ? (loss ? ['badc', '틀림 · 손실'] : ['okc', '맞음 · 이익']) : (loss ? ['okc', '맞음 · 손실 피함'] : ['badc', '틀림 · 이익 놓침']);
   };
   // 좁은 화면에서도 판단 결과·실제 시가가 먼저 보이게 종목 바로 다음에 둔다
-  table.innerHTML = `<thead><tr><th>종목 · 상장일</th><th>판단 결과</th><th>실제 시가</th><th>1계좌 손익 <span class="muted">(수수료 뺌)</span></th><th>사전 판단</th><th>고가 예측(중앙·하단)</th><th>실제 고가</th><th>균등 예상→실제</th><th>기록</th></tr></thead><tbody>${C['종목'].map(x => {
+  table.innerHTML = `<thead><tr><th>종목 · 상장일</th><th>판단 결과</th><th>실제 시가</th><th>사전 판단</th><th>고가 예측(중앙·하단)</th><th>실제 고가</th><th>균등 예상→실제</th><th>기록</th></tr></thead><tbody>${C['종목'].map(x => {
     const jj = x['청약판단'], t = x['상장예측'], [cls, word] = verdict(x);
     const reach = t ? (x['고가배수'] >= t['보수하단'] ? ' ✓' : ' ✗') : '';
     return `<tr><td style="white-space:nowrap">${esc(x['회사명'])}<span class="muted num" style="display:block; font-size:.78rem">${md(x['상장일'])}</span></td>
       <td class="${cls}" style="white-space:nowrap">${word}</td>
       <td class="n ${x['시가배수'] < 1 ? 'down' : 'up'}">${fx(x['시가배수'])}배</td>
-      <td class="n ${toneW(wonOf(x))}">${shOf(x) != null ? signWon(wonOf(x)) : '—'}${x['실제균등배정근사'] == null && shOf(x) != null ? '<span class="muted">*</span>' : ''}</td>
-      <td style="white-space:nowrap">${jj ? `${goBy(jj, th) ? '청약' : '건너뛰기'} <span class="muted">${pct(jj['손실확률'])}</span>` : '—'}</td>
+      <td style="white-space:nowrap">${jj ? `${jj['판단'] === '청약' ? '청약' : '건너뛰기'} <span class="muted">${pct(jj['손실확률'])}</span>` : '—'}</td>
       <td class="n">${t ? `${fx(t['Q50'])} · ${fx(t['보수하단'])}배` : '—'}</td>
       <td class="n">${fx(x['고가배수'])}배<span class="muted">${reach}</span></td>
       <td class="n">${jj && jj['예상균등주'] != null ? fx(jj['예상균등주'], 1) : '—'} → ${x['실제균등배정근사'] != null ? fx(x['실제균등배정근사'], 1) : '—'}주</td>
