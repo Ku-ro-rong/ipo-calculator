@@ -895,8 +895,8 @@ function upBrokers(r) {
   const lead = r['주관사'].filter(x => x['역할'] !== '인수').map(x => brkName(x['이름'])), other = r['주관사'].filter(x => x['역할'] === '인수').map(x => brkName(x['이름']));
   return lead.length ? esc(lead.join('·')) + (other.length ? ` <span class="muted">+ 인수 ${esc(other.join('·'))}</span>` : '') : '<span class="muted">주관사 미확인</span>';
 }
-// 청약 기준: 위 ① 콤보박스 값(확정 기준 20% — 2026-11-30 잠깐 40%였다가 같은 날 사용자 요청으로 되돌림). 맥미니가 저장한 판단 대신 저장된 손실 확률을 이 값과 비교한다.
-const TH_CONFIRMED = 0.2;
+// 청약 기준: 위 ① 콤보박스 값(확정 기준 40%, 2026-12-02 사용자 결정 — 그전 20%. 2026-11-30에도 잠깐 40%였다가 같은 날 되돌렸음). 맥미니가 저장한 판단 대신 저장된 손실 확률을 이 값과 비교한다.
+const TH_CONFIRMED = 0.4;
 function curTh() { return +document.getElementById('subTh').value; }
 function thLabel(th = curTh()) { return th >= 1 ? '기준 없음(전부 청약)' : `손실 확률 ${pct(th)} 이하`; }
 function goBy(j, th = curTh()) { return !!j && j['손실확률'] != null && (th >= 1 || j['손실확률'] <= th); }
